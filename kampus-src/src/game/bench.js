@@ -4,7 +4,7 @@
 // ?bench=20 for night), with seeded traffic and crowd. The player is placed at each spot in
 // turn; after SETTLE seconds the frame times are recorded for MEASURE seconds. The automatic
 // graphics step-down (perfguard.js) is off, so every run measures the same settings.
-// Results are in window.__bench: { done, results: [{ spot, fps, p95, calls, tris }] }.
+// ?spots= replaces the spots (see below). Results are in window.__bench: { done, results: [{ spot, fps, p95, calls, tris }] }.
 import { WORLD } from "../config.js";
 
 const qs = new URLSearchParams(location.search);
@@ -20,6 +20,12 @@ export const SPOTS = [
   { spot: "library", at: [-26, 348], look: [54, 346] }, // Perpustakaan Utama
   { spot: "carpark", at: [-69, 818], look: [-69, 700] }, // largest car park
 ];
+// ?spots=x,z,lookX,lookZ;x,z,lookX,lookZ… replaces the list (for screenshots of one place)
+const custom = qs.get("spots")?.split(";").map((t, i) => {
+  const [x, z, lx, lz] = t.split(",").map(Number);
+  return { spot: `custom${i + 1}`, at: [x, z], look: [lx, lz] };
+});
+if (custom?.length) SPOTS.splice(0, SPOTS.length, ...custom);
 const SETTLE = 2.5, MEASURE = 5, WARMUP = 4; // seconds; WARMUP is added before the first spot
 
 export class Bench {

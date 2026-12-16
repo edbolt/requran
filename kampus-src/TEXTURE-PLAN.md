@@ -1,6 +1,6 @@
 # Texture plan: CC0 textures for a more photoreal, GTA-like look
 
-Proposed 2026-12-16. Status: **Phase 0 done and committed 2026-12-16.** Phase 1 (lighting base) is next. Decisions are at the end of this file.
+Proposed 2026-12-16. Status: **Phase 1 built 2026-12-17, awaiting review** (not committed). Phase 0 was done and committed 2026-12-16. Decisions are at the end of this file.
 
 Starting point: the DTC concrete and grass experiment from 14 Dec (`src/world/concrete.js`, `grass.js`, `detailtex.js`). It is not committed yet.
 
@@ -35,10 +35,22 @@ Starting point: the DTC concrete and grass experiment from 14 Dec (`src/world/co
 The 14 Dec experiment is already over the per-phase budget (5% / 3%). Most of the cost is the grass, which shades the whole ground; the open-grass spot costs −11.5% on high. Fix it in Phase 2 when the ground is rebuilt, for example by skipping the sample past the fade distance.
 Download: 1.5 MB on high and 0.4 MB on low for the two surfaces, plus a one-time 0.6 MB for the Basis transcoder.
 
-## Phase 1 — Lighting base · size: small
-- [ ] Real reflections from our own sky, refreshed as the day/night cycle moves.
-- [ ] Ambient occlusion (soft shadow in corners and under objects): a screen effect on high, baked in on low.
-- [ ] Retune tone mapping and exposure for textured surfaces.
+## Phase 1 — Lighting base · size: small · ✅ built 2026-12-17, awaiting review
+- [x] Sky reflections, `src/world/skyenv.js` (`?env=0` off): the sky gradient is computed along the reflected ray from the sky's own uniforms, so it follows the day/night cycle with no cube map to re-render and no hitch. Specular only, because diffuse sky light already comes from the hemisphere light. Water keeps its own Fresnel sky.
+- [x] Ambient occlusion, baked for both tiers (`?ao=0` off):
+  - a soft dark halo round every building, painted into the ground
+  - darker wall feet on buildings and landmarks (DTC concrete included)
+  - **Screen-space GTAO was tried and dropped:** it cost −45% FPS on high at 1080p (35.5 vs 64.9 FPS), against a 5% budget.
+- [x] Tone mapping and exposure: brightness is unchanged with the new lighting, so ACES stays. The GTA IV colour grade belongs to Phase 6.
+
+**Cost** (desktop, 1920×1080, WebGPU, average of six spots, lighting on vs `?env=0&ao=0`):
+
+| | off | on | cost |
+|---|---|---|---|
+| High | 68.3 FPS | 67.0 FPS | −2.0% |
+| Low | 84.7 FPS | 83.0 FPS | −2.0% |
+
+Both are within budget (5% high, 3% low). The visible gain is modest: sky sheen on glass and cars, and darker grass and wall bases where buildings meet the ground. The reflections show properly once windows get smooth glass in Phase 3, and wet roads come in Phase 6.
 
 ## Phase 2 — Ground and roads · size: medium
 - [ ] Asphalt with real colour, bump and roughness.
@@ -91,3 +103,4 @@ Download: 1.5 MB on high and 0.4 MB on low for the two surfaces, plus a one-time
 |---|---|---|
 | 2026-12-16 | — | Plan proposed |
 | 2026-12-16 | 0 | Pipeline, surfaces.js, benchmark built; baseline above. Committed with the DTC/grass experiment (not built into kampus/) |
+| 2026-12-17 | 1 | Sky reflections + baked AO (−2.0% high, −2.0% low); GTAO dropped (−45%). Not committed |

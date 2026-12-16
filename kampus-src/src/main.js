@@ -3,7 +3,7 @@ import { Q, QUALITY, FORCE_WEBGL, DEBUG, IS_MOBILE, WORLD } from "./config.js";
 import { loadData, pointInRing, closestOnRing, centroid, obb } from "./world/geo.js";
 import { Terrain } from "./world/terrain.js";
 import { paintGround } from "./world/painter.js";
-import { buildBuildings } from "./world/buildings.js";
+import { buildBuildings, BAKED_AO } from "./world/buildings.js";
 import { buildSigns } from "./world/signs.js";
 import { DETAIL } from "./world/facades.js";
 import { buildWater, buildBridges } from "./world/water.js";
@@ -20,6 +20,7 @@ import { buildVegetation } from "./world/vegetation.js";
 import { buildLandmarks } from "./world/landmarks.js";
 import { loadSurfaces } from "./world/surfaces.js";
 import { grassMaterial } from "./world/grass.js";
+import { useSkyEnvironment } from "./world/skyenv.js";
 import { Collision } from "./world/collision.js";
 import { Graph } from "./world/roadgraph.js";
 import { Player } from "./player/player.js";
@@ -84,7 +85,7 @@ async function main() {
 
   status("Melukis jalan dan padang…");
   await frame();
-  const ground = paintGround(world, terrain, Q.groundTex);
+  const ground = paintGround(world, terrain, Q.groundTex, { ao: BAKED_AO });
   const groundTex = new THREE.CanvasTexture(ground.canvas);
   groundTex.colorSpace = THREE.SRGBColorSpace;
   groundTex.flipY = false;
@@ -96,6 +97,7 @@ async function main() {
   const scene = new THREE.Scene();
   const env = buildSky(scene);
   bezzaSky(env.U);
+  useSkyEnvironment(scene, env.U); // sky reflections on every standard material
   const scenery = buildScenery(terrain);
   scene.add(scenery.group);
   await surfaces;

@@ -6,6 +6,7 @@
 import * as THREE from "three/webgpu";
 import { QUALITY } from "../config.js";
 import { surface, sample, perturb } from "./surfaces.js";
+import { wallFootAO } from "./buildings.js";
 import { attribute, vec2, vec3, float, normalWorld, normalize, smoothstep, fract, abs, positionWorld, mix, step } from "three/tsl";
 
 const LOW = QUALITY === "low";
@@ -50,8 +51,8 @@ export function bakeConcrete(geo, { towers = [], capY = Infinity, plain = false 
   return geo;
 }
 
-// y0..top = the roof cap's height range
-export function concreteMaterial({ y0, top }) {
+// y0..top = the roof cap's height range; ao: the geometry has "hy" (bakeGroundHeight)
+export function concreteMaterial({ y0, top, ao = false }) {
   const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide });
   const uv = attribute("cuv", "vec2"), kind = attribute("ckind", "float"), y = positionWorld.y;
   const is = (k) => step(k - 0.5, kind).mul(step(kind, k + 0.5));
@@ -73,5 +74,6 @@ export function concreteMaterial({ y0, top }) {
     m.normalNode = perturb(n, t, vec3(0, 1, 0), s.nxy, step(abs(n.y), 0.8).mul(float(1).sub(is(PLAIN))).mul(1.1));
   }
   m.colorNode = vec3(mix(d, float(1), is(PLAIN)));
+  if (ao) m.colorNode = m.colorNode.mul(wallFootAO());
   return m;
 }

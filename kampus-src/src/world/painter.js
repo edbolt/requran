@@ -4,7 +4,7 @@
 import { COLORS } from "../config.js";
 import { hash } from "./geo.js";
 
-export function paintGround(world, terrain, size, { buildings = false, markings = true } = {}) {
+export function paintGround(world, terrain, size, { buildings = false, markings = true, ao = false } = {}) {
   const W = terrain.width, D = terrain.depth;
   const cw = size, ch = Math.round((size * D) / W);
   const canvas = document.createElement("canvas");
@@ -115,6 +115,8 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
     ctx.setLineDash([]);
   }
 
+  if (ao && !buildings) contactShadows(ctx, world, terrain, cw, ch, k);
+
   if (buildings) {
     // viaducts on the map: lighter grey with a dark outline, drawn over everything below
     const up = world.roads.filter((r) => r.elevated).sort((a, b) => (a.y || 1) - (b.y || 1));
@@ -134,4 +136,46 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
   }
 
   return { canvas, pxPerMetre: k };
+}
+
+// Baked contact shadow (TEXTURE-PLAN.md, Phase 1): a soft dark halo round every building
+// footprint, multiplied over the painted ground. Drawn at a quarter of the ground resolution
+// and blurred once, so it costs nothing at run time. Roads and paths are separate meshes and
+// do not show it.
+const HALO = { reach: 2.4, blur: 3, strength: 0.62 }; // metres, metres, 0..1
+
+function contactShadows(ctx, world, terrain, cw, ch, k) {
+  const s = 4, lw = Math.ceil(cw / s), lh = Math.ceil(ch / s), ks = k / s;
+  const mk = () => Object.assign(document.createElement("canvas"), { width: lw, height: lh });
+  const shape = mk(), h = shape.getContext("2d");
+  h.fillStyle = "#fff";
+  h.fillRect(0, 0, lw, lh);
+  h.setTransform(ks, 0, 0, ks, -terrain.x0 * ks, -terrain.z0 * ks);
+  h.fillStyle = h.strokeStyle = "#000";
+  h.lineWidth = HALO.reach;
+  h.lineJoin = "round";
+  for (const b of world.buildings) {
+    h.beginPath();
+    h.moveTo(b.p[0][0], b.p[0][1]);
+    for (let i = 1; i < b.p.length; i++) h.lineTo(b.p[i][0], b.p[i][1]);
+    h.closePath();
+    h.fill();
+    h.stroke();
+  }
+  const soft = mk(), sc = soft.getContext("2d");
+  if ("filter" in sc) {
+    sc.filter = `blur(${(HALO.blur * ks).toFixed(1)}px)`;
+    sc.drawImage(shape, 0, 0);
+  } else {
+    // no canvas filter (older Safari): blur by shrinking and stretching back
+    const tiny = Object.assign(document.createElement("canvas"), { width: Math.ceil(lw / 4), height: Math.ceil(lh / 4) });
+    tiny.getContext("2d").drawImage(shape, 0, 0, tiny.width, tiny.height);
+    sc.drawImage(tiny, 0, 0, lw, lh);
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "multiply";
+  ctx.globalAlpha = HALO.strength; // ground × (1 − a + a·halo)
+  ctx.drawImage(soft, 0, 0, cw, ch);
+  ctx.restore();
 }

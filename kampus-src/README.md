@@ -32,8 +32,9 @@ node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only
 The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md).
 
 - **Add a surface:** add a line to `tools/textures/sources.mjs` (ambientCG or Poly Haven id, CC0 only), run `npm run data:tex`, then `surface("name")` in a shader. The 2K downloads are cached in `tools/.cache/textures/`.
+- **Baked ambient occlusion** (`?ao=0` turns it off): a soft dark halo round every building footprint is painted into the ground (`painter.js`), and the foot of every wall is darkened from a per-vertex height above the terrain (`bakeGroundHeight` / `wallFootAO` in `buildings.js`). Both cost nothing at run time. Screen-space GTAO was tried and cost 45% FPS at 1080p, so it is not used.
 - **Packing:** one KTX2 array per group, kind and tier. `color` is albedo × AO with roughness in alpha; `normal` is X in RGB and Y in alpha. Both are ETC1S: about 380 KB per surface per kind at 1024 px (high tier) and 100 KB at 512 px (low tier).
-- **Benchmark:** `npm run bench [label]` starts vite if needed, opens Chrome uncapped at 1920×1080, and visits six spots at 10:00. It runs high and low tiers with textures on and off and prints FPS, p95 frame time and the texture cost. `VARIANTS=` and `HOUR=` change the runs; results go to `tools/.cache/bench/`. Single spots vary by up to about 8% between runs, but the average repeats within about 1%, so judge a change by the average.
+- **Benchmark:** `npm run bench [label]` starts vite if needed, opens Chrome uncapped at 1920×1080, and visits six spots at 10:00. It runs high and low tiers with textures on and off and prints FPS, p95 frame time and the texture cost. `VARIANTS=`, `OFF=` (the suffix of the "feature off" run, default `&tex=0`) and `HOUR=` change the runs, and `?spots=x,z,lookX,lookZ;…` in a variant replaces the spots. Results go to `tools/.cache/bench/`. Single spots vary by up to about 8% between runs, but the average repeats within about 1%, so judge a change by the average.
 
 ## Layout
 
@@ -51,6 +52,7 @@ The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md).
 | `src/world/landmarks.js` | Procedural landmarks keyed by OSM name (DTC, Perpustakaan Utama, Masjid Ar-Rahman) |
 | `src/world/concrete.js` | Board-marked concrete on the DTC: surface "concrete" over the vertex colours, panel joints and rain streaks in the shader (`?dtctex=0` turns it off) |
 | `src/world/grass.js` | Surface "grass" over the green parts of the painted ground, fading with distance (`?grasstex=0` turns it off) |
+| `src/world/skyenv.js` | Sky reflections on every standard material: the sky gradient evaluated along the reflected ray (no cube map), so it follows the day/night cycle. Specular only; diffuse sky light stays with the hemisphere light. `?env=0` turns it off |
 | `src/world/surfaces.js` | CC0 surface textures: loads the KTX2 texture arrays from `public/textures/` and gives shaders `sample()`, `perturb()` (normal maps), `nearFade()` and `rotate()`. `?tex=0` turns every texture off |
 | `src/world/vegetation.js` | Instanced rain trees, palms, conifers and shrubs with wind sway |
 | `src/world/water*.js`, `gorges.js`, `highways.js` | Lakes + TSL water, bridges, ravines, viaducts and barriers |

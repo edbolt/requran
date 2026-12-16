@@ -7,7 +7,7 @@
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { obb, dilate, area2 } from "./geo.js";
-import { MeshAcc, extrudeWalls, flatRoof, groundRange, nightWindowsMaterial } from "./buildings.js";
+import { MeshAcc, extrudeWalls, flatRoof, groundRange, nightWindowsMaterial, BAKED_AO, bakeGroundHeight } from "./buildings.js";
 import { NIGHT } from "./sky.js";
 import { bakeConcrete, concreteMaterial, concreteReady } from "./concrete.js";
 import { color } from "three/tsl";
@@ -167,16 +167,18 @@ class Kit {
     const g = new THREE.Group();
     g.name = "landmark:" + this.b.n;
     // this.concrete = { y0, top, towers }: textured concrete for the walls and solid parts
-    const conc = this.concrete && concreteReady() ? this.concrete : null, concMat = conc && concreteMaterial(conc);
+    const conc = this.concrete && concreteReady() ? this.concrete : null, concMat = conc && concreteMaterial({ ...conc, ao: BAKED_AO });
     if (this.acc.pos.length) {
-      const m = this.acc.mesh(concMat || nightWindowsMaterial());
+      const m = this.acc.mesh(concMat || nightWindowsMaterial({}, { ao: BAKED_AO }));
       if (conc) bakeConcrete(m.geometry, { towers: conc.towers, capY: conc.y0 + 0.5 });
+      if (BAKED_AO) bakeGroundHeight(m.geometry, this.terrain);
       g.add(m);
     }
     if (conc) for (const p of this.parts) bakeConcrete(p, { towers: p.userData.tower, plain: p.userData.plain });
     const mk = (list, mat) => {
       if (!list.length) return;
       const m = new THREE.Mesh(mergeGeometries(list), mat);
+      if (mat === concMat && BAKED_AO) bakeGroundHeight(m.geometry, this.terrain);
       m.castShadow = m.receiveShadow = true;
       g.add(m);
     };

@@ -30,6 +30,7 @@ export function waterMaterial() {
   m.colorNode = mix(mix(deep, shallow, saturate(sx.mul(4).add(0.5))), sky, fres.mul(0.85)).add(sparkle);
   m.normalNode = transformNormalToView(nW);
   m.opacityNode = max(float(0.82), fres);
+  m.envNode = vec3(0); // the Fresnel sky blend above is its reflection; skip skyenv.js
   shared = m;
   return m;
 }

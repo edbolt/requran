@@ -9,6 +9,21 @@ import { ZONES, assignZones, decorate, isScreenWall, buildAC, buildCodes, RoadIn
 import { NIGHT } from "./sky.js";
 import { attribute, positionWorld, normalWorld, floor, fract, abs, smoothstep, hash as nhash, step, mix, color, float, vec3 } from "three/tsl";
 
+// ?ao=0 turns the baked ambient occlusion off (wall feet here, ground halos in painter.js)
+export const BAKED_AO = new URLSearchParams(location.search).get("ao") !== "0";
+
+// Height above the terrain at every vertex (attribute "hy"). Linear along a wall, so the
+// shader can darken the foot of every wall without splitting the quads.
+export function bakeGroundHeight(geo, terrain) {
+  const P = geo.attributes.position, hy = new Float32Array(P.count);
+  for (let i = 0; i < P.count; i++) hy[i] = P.getY(i) - terrain.heightAt(P.getX(i), P.getZ(i));
+  geo.setAttribute("hy", new THREE.BufferAttribute(hy, 1));
+  return geo;
+}
+// colour multiplier: darker near the ground on walls (bounce light is blocked there), 1 on roofs
+export const wallFootAO = () =>
+  mix(smoothstep(-0.3, 3, attribute("hy", "float")).mul(0.5).add(0.5), float(1), step(0.7, normalWorld.y));
+
 const WINDOW = new THREE.Color(0x6f8796);
 const WINDOW_WARM = new THREE.Color(0x7d8a8f);
 
@@ -187,7 +202,8 @@ export function buildBuildings(world, terrain) {
     }
   });
   const group = new THREE.Group();
-  const mesh = acc.mesh(nightWindowsMaterial());
+  const mesh = acc.mesh(nightWindowsMaterial({}, { ao: BAKED_AO }));
+  if (BAKED_AO) bakeGroundHeight(mesh.geometry, terrain);
   mesh.name = "buildings";
   group.add(mesh, buildAC(extra.ac));
   const codes = buildCodes(extra.codes);
@@ -200,7 +216,8 @@ export function buildBuildings(world, terrain) {
 
 // Window bands light up after dark: the band is cut into ~2.4 m "windows" in world
 // space and about half of them are lit, mostly warm, some cool white.
-export function nightWindowsMaterial(props = {}) {
+// ao: the geometry has "hy" (bakeGroundHeight) and the wall feet are darkened
+export function nightWindowsMaterial(props = {}, { ao = false } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, ...props });
   const p = positionWorld, n = normalWorld;
   // coordinate along the wall (x for walls facing ±z, z for walls facing ±x) and across it
@@ -219,6 +236,7 @@ export function nightWindowsMaterial(props = {}) {
   const fu = fract(along.mul(2));
   const mullion = float(1).sub(smoothstep(0.03, 0.07, fu).mul(smoothstep(0.97, 0.93, fu)));
   m.colorNode = vec3(mix(float(1), mix(float(1), float(0.38), hole), pat).mul(mix(float(1), float(1.9), mullion.mul(win))));
+  if (ao) m.colorNode = m.colorNode.mul(wallFootAO());
   m.emissiveNode = tint.mul(attribute("glow", "float").mul(lit).mul(mix(pane, hole, pat)).mul(NIGHT).mul(float(0.75)));
   return m;
 }
