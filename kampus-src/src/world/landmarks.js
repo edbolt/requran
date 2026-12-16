@@ -9,6 +9,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { obb, dilate, area2 } from "./geo.js";
 import { MeshAcc, extrudeWalls, flatRoof, groundRange, nightWindowsMaterial } from "./buildings.js";
 import { NIGHT } from "./sky.js";
+import { bakeConcrete, concreteMaterial, concreteReady } from "./concrete.js";
 import { color } from "three/tsl";
 
 const BUILDERS = {
@@ -165,14 +166,21 @@ class Kit {
   finish() {
     const g = new THREE.Group();
     g.name = "landmark:" + this.b.n;
-    if (this.acc.pos.length) g.add(this.acc.mesh(nightWindowsMaterial()));
+    // this.concrete = { y0, top, towers }: textured concrete for the walls and solid parts
+    const conc = this.concrete && concreteReady() ? this.concrete : null, concMat = conc && concreteMaterial(conc);
+    if (this.acc.pos.length) {
+      const m = this.acc.mesh(concMat || nightWindowsMaterial());
+      if (conc) bakeConcrete(m.geometry, { towers: conc.towers, capY: conc.y0 + 0.5 });
+      g.add(m);
+    }
+    if (conc) for (const p of this.parts) bakeConcrete(p, { towers: p.userData.tower, plain: p.userData.plain });
     const mk = (list, mat) => {
       if (!list.length) return;
       const m = new THREE.Mesh(mergeGeometries(list), mat);
       m.castShadow = m.receiveShadow = true;
       g.add(m);
     };
-    mk(this.parts, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }));
+    mk(this.parts, concMat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }));
     // landmark glazing glows warm after dark (lit halls, the mosque at Maghrib and Isyak)
     const glass = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.4, side: THREE.DoubleSide });
     glass.emissiveNode = color(0xffcf8a).mul(NIGHT.mul(0.7));
@@ -281,8 +289,10 @@ function dewanTunkuCanselor(k) {
   k.cap(high, top, new THREE.Color(0x9d9990));
 
   // round towers detected in the footprint, rising just above the cap
-  for (const [cx, cz, r] of findTowers(ring)) {
-    k.part(new THREE.CylinderGeometry(r, r, top + 1.5 - gMin + 1, 28), 0xa39f95, cx, (top + 1.5 + gMin - 1) / 2, cz);
+  const towers = findTowers(ring);
+  k.concrete = { y0, top, towers };
+  for (const [cx, cz, r] of towers) {
+    k.part(new THREE.CylinderGeometry(r, r, top + 1.5 - gMin + 1, 28), 0xa39f95, cx, (top + 1.5 + gMin - 1) / 2, cz).userData.tower = [[cx, cz, r]];
   }
 
   // south: entrance front — ground glazing, egg-crate grid, canopy with glass pyramid
@@ -307,7 +317,7 @@ function dewanTunkuCanselor(k) {
   k.label(S, textCanvas("DEWAN  TUNKU  CANSELOR", { fg: "#2f3236" }), cw * 0.82, 0, gMax + 5.0, cd + 0.02);
   k.label(S, shieldCanvas(), 2.6, 0, top - 3, 1.65, 0.29);
   // flag poles on the forecourt
-  for (let i = 0; i < 6; i++) k.on(S, new THREE.CylinderGeometry(0.07, 0.09, 11, 6), 0xd9d9d9, -S.len / 2 + 1 + i * 1.6, gMax + 5.5, cd + 5);
+  for (let i = 0; i < 6; i++) k.on(S, new THREE.CylinderGeometry(0.07, 0.09, 11, 6), 0xd9d9d9, -S.len / 2 + 1 + i * 1.6, gMax + 5.5, cd + 5).userData.plain = true;
 
   // north: long elevation on Lingkungan Budi — pilasters, first-floor concourse, blue lettering
   const N = k.side("N"), nspan = N.len * 0.9;

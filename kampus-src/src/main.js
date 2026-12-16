@@ -18,6 +18,8 @@ import { buildLamps } from "./world/lamps.js";
 import { buildStreet } from "./world/street.js";
 import { buildVegetation } from "./world/vegetation.js";
 import { buildLandmarks } from "./world/landmarks.js";
+import { loadSurfaces } from "./world/surfaces.js";
+import { grassMaterial } from "./world/grass.js";
 import { Collision } from "./world/collision.js";
 import { Graph } from "./world/roadgraph.js";
 import { Player } from "./player/player.js";
@@ -39,6 +41,7 @@ import { loadSave, writeSave } from "./game/save.js";
 import { Khowatir, openSpot } from "./game/khowatir.js";
 import { Carta } from "./game/carta.js";
 import { PerfGuard } from "./game/perfguard.js";
+import { Bench, BENCH, BENCH_HOUR } from "./game/bench.js";
 
 const $ = (s) => document.querySelector(s);
 const status = (t) => ($("#load-msg").textContent = t);
@@ -54,7 +57,7 @@ const at = new URLSearchParams(location.search).get("at")?.split(",").map(Number
 if (at?.length >= 2 && at.every(Number.isFinite)) Object.assign(SPAWN, { x: at[0], z: at[1], lookAt: at.length >= 4 ? [at[2], at[3]] : [at[0], at[1] - 100] });
 
 async function main() {
-  if (TRAILER !== null) Math.random = seeded(20261218); // the same crowd and traffic on every take
+  if (TRAILER !== null || BENCH) Math.random = seeded(20261218); // the same crowd and traffic on every take
   if (!navigator.gpu && !FORCE_WEBGL) console.info("WebGPU tiada — guna WebGL2");
 
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: FORCE_WEBGL });
@@ -69,6 +72,7 @@ async function main() {
   $("#app").prepend(renderer.domElement);
 
   const bezzaReady = loadBezza(); // ~215 KB, downloads alongside the map data
+  const surfaces = loadSurfaces(renderer); // CC0 surface textures (KTX2), optional
   const { campus: world, terrain: dem } = await loadData(status);
 
   status("Membina muka bumi…");
@@ -94,7 +98,8 @@ async function main() {
   bezzaSky(env.U);
   const scenery = buildScenery(terrain);
   scene.add(scenery.group);
-  scene.add(terrain.buildMesh(groundTex));
+  await surfaces;
+  scene.add(terrain.buildMesh(groundTex, grassMaterial(groundTex)));
   const landmarks = buildLandmarks(world, terrain); // before buildings: flags its footprints
   scene.add(landmarks.group);
   const bldg = buildBuildings(world, terrain);
@@ -145,7 +150,7 @@ async function main() {
   status("Memuatkan watak…");
   await loadAvatarModels();
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, Q.far);
-  const save = TRAILER !== null ? { avatar: "lelaki", stars: [], done: [], bonus: 0, mute: true, cards: [], shared: [], tut: true, name: "" } : loadSave();
+  const save = TRAILER !== null || BENCH ? { avatar: "lelaki", stars: [], done: [], bonus: 0, mute: true, cards: [], shared: [], tut: true, name: "" } : loadSave();
   sound.muted = save.mute;
   const player = new Player(save.avatar || "lelaki");
   scene.add(player.object);
@@ -517,7 +522,7 @@ async function main() {
   $("#backend").textContent = tierLabel(perf.level);
   $("#loading").classList.add("ready");
   status("Pilih watak, kemudian mula!");
-  await new Promise((res) => $("#start").addEventListener("click", res, { once: true }));
+  if (!BENCH) await new Promise((res) => $("#start").addEventListener("click", res, { once: true }));
   sound.start();
   $("#loading").hidden = true;
   persist();
@@ -529,13 +534,16 @@ async function main() {
   const fpsEl = $("#fps"), placeEl = $("#place"), warnEl = $("#warn"), objEl = $("#objective"), promptEl = $("#prompt"), speedo = $("#speedo"), kmh = $("#kmh");
   const clockT = $("#clock-t"), clockP = $("#clock-p"), rideBtn = $(".b-ride");
   const far = new THREE.Vector3(1e9, 0, 1e9);
+  // ?bench: fixed spots, fixed hour, no automatic step-down (src/game/bench.js, tools/bench.mjs)
+  const bench = BENCH ? new Bench({ player, rig, col, renderer }) : null;
+  if (bench) { dn.hour = BENCH_HOUR; dn.apply(); }
   renderer.setAnimationLoop(() => {
-    const now = performance.now();
-    perf.update((now - last) / 1000);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const now = performance.now(), raw = (now - last) / 1000;
+    if (!bench) perf.update(raw);
+    const dt = Math.min(0.05, raw);
     last = now;
 
-    dn.update(dt);
+    if (!bench) dn.update(dt);
     WATER_SKY.value.copy(env.U.horizon.value).lerp(env.U.zenith.value, 0.3);
     gatherObstacles();
 
@@ -599,6 +607,7 @@ async function main() {
     });
 
     renderer.render(scene, camera);
+    bench?.update(raw);
 
     if (toastT > 0 && (toastT -= dt) <= 0) $("#toast").classList.remove("on");
     fpsN++; fpsT += dt;

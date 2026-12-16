@@ -67,7 +67,7 @@ export class Terrain {
     }
   }
 
-  buildMesh(groundTexture) {
+  buildMesh(groundTexture, material = null) {
     const { nx, nz, cell, x0, z0 } = this;
     const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
     for (let j = 0, k = 0; j < nz; j++)
@@ -91,7 +91,7 @@ export class Terrain {
     g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.95, metalness: 0 });
+    const mat = material || new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.95, metalness: 0 });
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true;
     mesh.name = "terrain";

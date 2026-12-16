@@ -19,6 +19,7 @@ URL switches: `?q=low|high` sets the quality tier (and ignores the saved auto-do
 npm run data:osm   # OpenStreetMap → public/data/campus.json (add --cached to reuse tools/.cache)
 npm run data:dem   # Copernicus GLO-30 → public/data/terrain.json
 node tools/fetch-barriers.mjs   # OSM gates, boom barriers, guardhouses → public/data/barriers.json (--cached too)
+npm run data:tex   # CC0 textures in tools/textures/sources.mjs → public/textures/ (KTX2 arrays, surfaces.json, CREDITS.md) + public/basis/
 node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only) → public/models/bezza.glb (25k tris, trim materials by region, Wheel_FL/FR/RL/RR on their axles, Meshopt)
 ```
 
@@ -26,11 +27,20 @@ node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only
 - Credits are required and shown in the HUD: "© OpenStreetMap contributors" (ODbL) and Copernicus DEM (ESA/EU).
 - Google Maps and Google Earth are **not** used as data. Their terms forbid extracting meshes or imagery. Use them only as visual reference.
 
+## Textures and benchmark
+
+The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md).
+
+- **Add a surface:** add a line to `tools/textures/sources.mjs` (ambientCG or Poly Haven id, CC0 only), run `npm run data:tex`, then `surface("name")` in a shader. The 2K downloads are cached in `tools/.cache/textures/`.
+- **Packing:** one KTX2 array per group, kind and tier. `color` is albedo × AO with roughness in alpha; `normal` is X in RGB and Y in alpha. Both are ETC1S: about 380 KB per surface per kind at 1024 px (high tier) and 100 KB at 512 px (low tier).
+- **Benchmark:** `npm run bench [label]` starts vite if needed, opens Chrome uncapped at 1920×1080, and visits six spots at 10:00. It runs high and low tiers with textures on and off and prints FPS, p95 frame time and the texture cost. `VARIANTS=` and `HOUR=` change the runs; results go to `tools/.cache/bench/`. Single spots vary by up to about 8% between runs, but the average repeats within about 1%, so judge a change by the average.
+
 ## Layout
 
 | Path | Purpose |
 |---|---|
 | `src/config.js` | Quality tiers, world scale, palette |
+| `src/game/bench.js` | `?bench` mode for `tools/bench.mjs`: fixed spots, fixed hour, seeded traffic, no auto-downgrade |
 | `src/game/perfguard.js` | Auto-downgrade: if FPS stays under 24, steps down resolution → shadows → view distance → resolution, and remembers the level per device (`localStorage` `kampus-perf`) |
 | `src/world/` | Data loading, terrain + lake carving, ground painter, collision |
 | `src/world/roads.js` | Road and path meshes, markings, painted road names |
@@ -39,6 +49,9 @@ node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only
 | `src/world/signs.js` | Faculty name plinths with flagpoles and navy department boards, using the real names from OSM (one canvas atlas) |
 | `src/world/street.js` | Zebra crossings (yellow and white) with rumble bars where footways cross roads, boom gates, guardhouses and gate pillars from `data/barriers.json`, the main "UNIVERSITI MALAYA" arch, state-flag banners on the lamp posts of named roads |
 | `src/world/landmarks.js` | Procedural landmarks keyed by OSM name (DTC, Perpustakaan Utama, Masjid Ar-Rahman) |
+| `src/world/concrete.js` | Board-marked concrete on the DTC: surface "concrete" over the vertex colours, panel joints and rain streaks in the shader (`?dtctex=0` turns it off) |
+| `src/world/grass.js` | Surface "grass" over the green parts of the painted ground, fading with distance (`?grasstex=0` turns it off) |
+| `src/world/surfaces.js` | CC0 surface textures: loads the KTX2 texture arrays from `public/textures/` and gives shaders `sample()`, `perturb()` (normal maps), `nearFade()` and `rotate()`. `?tex=0` turns every texture off |
 | `src/world/vegetation.js` | Instanced rain trees, palms, conifers and shrubs with wind sway |
 | `src/world/water*.js`, `gorges.js`, `highways.js` | Lakes + TSL water, bridges, ravines, viaducts and barriers |
 | `src/world/sky.js`, `scenery.js` | Sky, sun and shadows, horizon hills, clouds |
