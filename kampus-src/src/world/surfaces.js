@@ -32,13 +32,15 @@ export async function loadSurfaces(renderer, names = ["main"]) {
     const loader = new KTX2Loader().setTranscoderPath(`${BASE}basis/`).detectSupport(renderer);
     await Promise.all(
       names.filter((g) => !groups[g]).map(async (g) => {
+        // the low tier has no relief anywhere, so it ships no normal maps
         const f = manifest.groups[g].files[TIER];
-        const [color, normal] = await Promise.all([f.color, f.normal].map((p) => loader.loadAsync(`${BASE}textures/${p}`)));
+        const [color, normal = null] = await Promise.all([f.color, f.normal].filter(Boolean).map((p) => loader.loadAsync(`${BASE}textures/${p}`)));
         for (const t of [color, normal]) {
+          if (!t) continue;
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
           t.anisotropy = TIER === "low" ? 2 : 8;
         }
-        normal.colorSpace = THREE.NoColorSpace;
+        if (normal) normal.colorSpace = THREE.NoColorSpace;
         groups[g] = { color, normal };
       }),
     );
@@ -62,15 +64,19 @@ export function surface(name) {
 // Sample a surface at uv (in repeats; usually metres / tile). Returns TSL nodes:
 //   albedo  linear RGB      rough  0..1
 //   detail  luminance around 1: multiply it over our own palette to keep the colours ours
-//   nxy     tangent-space normal XY, x along +u, y toward −v (image up)
+//   nxy     tangent-space normal XY, x along +u, y toward −v (image up); flat on the low
+//           tier, which has no normal maps
 export function sample(s, uv) {
   const c = texture(s.color, uv).depth(int(s.layer));
-  const n = texture(s.normal, uv).depth(int(s.layer));
   return {
     albedo: c.rgb,
     rough: c.a,
     detail: luminance(c.rgb).div(s.lum),
-    nxy: vec2(n.r, n.a).mul(2).sub(1),
+    get nxy() {
+      if (!s.normal) return vec2(0);
+      const n = texture(s.normal, uv).depth(int(s.layer));
+      return vec2(n.r, n.a).mul(2).sub(1);
+    },
   };
 }
 

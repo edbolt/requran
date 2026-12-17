@@ -2,7 +2,7 @@
 // into a canvas that is draped over the terrain. A second, smaller canvas with
 // building footprints is used by the minimap and the full map.
 import { COLORS } from "../config.js";
-import { hash } from "./geo.js";
+import { hash, pointInPoly } from "./geo.js";
 
 export function paintGround(world, terrain, size, { buildings = false, markings = true, ao = false } = {}) {
   const W = terrain.width, D = terrain.depth;
@@ -56,6 +56,7 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  if (!buildings) wear(ctx, world, line, ring);
 
   // wooded ravine slopes where a gorge is carved (clipped to the carved section)
   for (const s of world.streams) {
@@ -136,6 +137,74 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
   }
 
   return { canvas, pxPerMetre: k };
+}
+
+// Wear and tear (TEXTURE-PLAN.md, Phase 2), only on the ground texture, not the map. The
+// terrain shader (ground.js) puts soil texture on these warm colours and asphalt texture on
+// the grey aprons and car parks. Everything is seeded, so the campus looks the same each visit.
+const SOIL = "150,98,66"; // red laterite, dulled by dust
+
+function wear(ctx, world, line, ring) {
+  let seed = 7;
+  const rnd = () => hash(seed++);
+  const soil = (a) => `rgba(${SOIL},${a})`;
+  const blob = (x, z, rx, rz, rot, style) => {
+    ctx.beginPath();
+    ctx.ellipse(x, z, rx, rz, rot, 0, Math.PI * 2);
+    ctx.fillStyle = style;
+    ctx.fill();
+  };
+
+  // oil drips and tyre scuffs in the car parks, roughly where cars stand
+  for (const p of world.parking) {
+    let [ax, az, bx, bz] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, z] of p.p) { ax = Math.min(ax, x); az = Math.min(az, z); bx = Math.max(bx, x); bz = Math.max(bz, z); }
+    const n = Math.min(400, ((bx - ax) * (bz - az)) / 12);
+    for (let i = 0; i < n; i++) {
+      const x = ax + rnd() * (bx - ax), z = az + rnd() * (bz - az);
+      if (!pointInPoly(x, z, p)) continue;
+      blob(x, z, 0.4 + rnd() * 0.7, 0.3 + rnd() * 0.4, rnd() * 3, `rgba(25,25,28,${0.12 + rnd() * 0.16})`);
+    }
+  }
+
+  // concrete aprons round the buildings (the monsoon drain path), under the contact shadow
+  ctx.strokeStyle = "#9d9d98";
+  ctx.lineWidth = 1.5;
+  for (const b of world.buildings) { ctx.beginPath(); ring(b.p); ctx.stroke(); }
+
+  // verges: tyres and feet wear the grass off along road edges and footpaths, in patches
+  const verge = (pts, width, a) => {
+    ctx.setLineDash([4 + rnd() * 10, 2 + rnd() * 8, 6 + rnd() * 14, 3 + rnd() * 6]);
+    ctx.lineDashOffset = rnd() * 30;
+    ctx.strokeStyle = soil(a);
+    ctx.lineWidth = width;
+    line(pts);
+    ctx.stroke();
+  };
+  for (const r of world.roads) if (!r.elevated && r.w >= 4) verge(r.p, r.w + 1.6, 0.2);
+  for (const p of world.paths) verge(p.p, p.w + 1, 0.14);
+  ctx.setLineDash([]);
+
+  for (const p of world.paths) {
+    for (let i = 1; i < p.p.length - 1; i++) {
+      const [ax, az] = p.p[i - 1], [bx, bz] = p.p[i], [cx, cz] = p.p[i + 1];
+      const l1 = Math.hypot(bx - ax, bz - az), l2 = Math.hypot(cx - bx, cz - bz);
+      // desire lines: people cut the corner where a path turns sharply
+      const turn = Math.acos(Math.max(-1, Math.min(1, ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) / (l1 * l2 || 1))));
+      if (turn > 0.8 && l1 > 4 && l2 > 4) {
+        const d = Math.min(7, l1 * 0.8, l2 * 0.8);
+        ctx.strokeStyle = soil(0.4);
+        ctx.lineWidth = 0.8;
+        line([[bx - ((bx - ax) * d) / l1, bz - ((bz - az) * d) / l1], [bx + ((cx - bx) * d) / l2, bz + ((cz - bz) * d) / l2]]);
+        ctx.stroke();
+      }
+      // trampled patches beside the path
+      if (rnd() < 0.25) {
+        const s = rnd() < 0.5 ? 1 : -1, off = p.w / 2 + 0.8 + rnd() * 1.5;
+        blob(bx + (-(cz - bz) / (l2 || 1)) * off * s, bz + ((cx - bx) / (l2 || 1)) * off * s, 1 + rnd() * 2, 0.7 + rnd(), rnd() * 3, soil(0.15 + rnd() * 0.15));
+      }
+    }
+  }
 }
 
 // Baked contact shadow (TEXTURE-PLAN.md, Phase 1): a soft dark halo round every building

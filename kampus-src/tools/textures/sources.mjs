@@ -6,13 +6,20 @@
 //   from    "ambientcg" or "polyhaven"; id is the asset id on that site
 //   tile    metres covered by one repeat (a hint for the shader; code may override it)
 //   group   textures are loaded per group, so a later phase can load its own set separately
+//   normal  false: the shader never uses this surface's relief, so its normal layer is
+//           stored flat (it then compresses to almost nothing)
 //
 // Only CC0 sources. Every entry ends up in public/textures/CREDITS.md.
 export const SURFACES = [
   // Board-marked concrete for the Dewan Tunku Canselor (the 14 Dec experiment)
   { name: "concrete", from: "ambientcg", id: "Concrete029", tile: 2.4, group: "main" },
   // Grass detail over the green parts of the painted ground (the 14 Dec experiment)
-  { name: "grass", from: "ambientcg", id: "Grass005", tile: 2.6, group: "main" },
+  { name: "grass", from: "ambientcg", id: "Grass005", tile: 2.6, group: "main", normal: false },
+  // Phase 2, ground and roads
+  { name: "asphalt", from: "ambientcg", id: "Asphalt026A", tile: 2.6, group: "main" }, // roads, car parks
+  { name: "soil", from: "ambientcg", id: "Ground103", tile: 2.6, group: "main", normal: false }, // laterite, worn grass
+  { name: "pavers", from: "ambientcg", id: "PavingStones071", tile: 0.9, group: "main" }, // interlocking footways
+  { name: "kerb", from: "ambientcg", id: "Concrete036", tile: 2, group: "main", normal: false }, // kerbs, drains, park paths
 ];
 
 // Texture size per quality tier (square, power of two)

@@ -1,6 +1,6 @@
 # Texture plan: CC0 textures for a more photoreal, GTA-like look
 
-Proposed 2026-12-16. Status: **Phase 1 built 2026-12-17, awaiting review** (not committed). Phase 0 was done and committed 2026-12-16. Decisions are at the end of this file.
+Proposed 2026-12-16. Status: **Phase 2 done 2026-12-17**; Phase 3 in progress. Phases 0–2 are committed. Decisions are at the end of this file.
 
 Starting point: the DTC concrete and grass experiment from 14 Dec (`src/world/concrete.js`, `grass.js`, `detailtex.js`). It is not committed yet.
 
@@ -35,7 +35,7 @@ Starting point: the DTC concrete and grass experiment from 14 Dec (`src/world/co
 The 14 Dec experiment is already over the per-phase budget (5% / 3%). Most of the cost is the grass, which shades the whole ground; the open-grass spot costs −11.5% on high. Fix it in Phase 2 when the ground is rebuilt, for example by skipping the sample past the fade distance.
 Download: 1.5 MB on high and 0.4 MB on low for the two surfaces, plus a one-time 0.6 MB for the Basis transcoder.
 
-## Phase 1 — Lighting base · size: small · ✅ built 2026-12-17, awaiting review
+## Phase 1 — Lighting base · size: small · ✅ done 2026-12-17
 - [x] Sky reflections, `src/world/skyenv.js` (`?env=0` off): the sky gradient is computed along the reflected ray from the sky's own uniforms, so it follows the day/night cycle with no cube map to re-render and no hitch. Specular only, because diffuse sky light already comes from the hemisphere light. Water keeps its own Fresnel sky.
 - [x] Ambient occlusion, baked for both tiers (`?ao=0` off):
   - a soft dark halo round every building, painted into the ground
@@ -52,13 +52,34 @@ Download: 1.5 MB on high and 0.4 MB on low for the two surfaces, plus a one-time
 
 Both are within budget (5% high, 3% low). The visible gain is modest: sky sheen on glass and cars, and darker grass and wall bases where buildings meet the ground. The reflections show properly once windows get smooth glass in Phase 3, and wet roads come in Phase 6.
 
-## Phase 2 — Ground and roads · size: medium
-- [ ] Asphalt with real colour, bump and roughness.
-- [ ] Darker tyre lanes, patches and cracks.
-- [ ] Worn paint on the road markings.
-- [ ] Concrete kerbs and monsoon drains.
-- [ ] Use the painted ground map to decide where each texture goes: grass, red laterite soil, worn footpaths, car-park concrete with oil stains.
-- [ ] Upgrade the existing grass and pavers to the full texture set.
+## Phase 2 — Ground and roads · size: medium · ✅ done 2026-12-17
+New CC0 surfaces (ambientCG): Asphalt026A, Ground103 (soil), PavingStones071 (interlocking pavers), Concrete036 (kerbs, drains, park paths). Grass and soil store flat normal layers (`normal: false`), since nothing uses their relief.
+- [x] Asphalt (`roads.js`): texture grain and roughness over our road colour, relief on high.
+- [x] Darker, smoother tyre tracks in every lane, an oil line down each lane centre, lane-wide repair patches, resurfaced sections of slightly different tone, and dust along the edges. Cracks come from the texture.
+- [x] Worn paint on the edge lines, centre dashes and the blue lines of Lingkungan Budi.
+- [x] Concrete kerbs (grain and road grime at the foot), and monsoon drains (longkang) right behind the kerbs, except where a footpath runs there. The drains are flat strips shaded to look sunken.
+- [x] Terrain (`ground.js`, replaces `grass.js`, `?groundtex=0`): the colour of the painted ground picks the texture per pixel: green → grass, grey → asphalt (car parks, aprons), warm → soil. One texture read per pixel; the borders are dithered.
+- [x] Wear painted into the ground (`painter.js`): oil stains in car parks, concrete aprons round buildings, worn laterite verges along roads and footpaths, desire lines where paths turn sharply, trampled patches beside paths.
+- [x] Pavers from a real texture (relief on high); park paths in weathered concrete. The procedural pavers stay as the `?tex=0` fallback.
+- [x] **The Phase 0 over-budget grass is fixed:**
+  - The terrain now draws after the other opaque meshes, so the depth test skips ground hidden behind buildings, trees and roads. This saves 1.0 ms per frame on high and 0.55 ms on low (1080p).
+  - The second, rotated grass sample on high is replaced by a cheap brightness noise. It cost 0.3 ms.
+- [x] Low tier: no normal maps are shipped any more (−275 KB), since nothing on low uses relief.
+- [x] Benchmark (`npm run bench`):
+  - runs every variant twice, forward then backward, after a throwaway warm-up page (the first page of a session always measured slow)
+  - reports GPU ms per frame from WebGPU timestamp queries
+  - a variant can be another checkout's server, for before/after runs
+
+**Cost against Phase 1** (desktop, 1920×1080, WebGPU, six spots; Phase 1 checkout served side by side):
+
+| | Phase 1 | Phase 2 | change |
+|---|---|---|---|
+| High | 82.9 FPS | 84.8 FPS | +2.3% (faster) |
+| Low | 103.2 FPS | 107.1 FPS | +3.8% (faster) |
+
+All textures together, on against `?tex=0` (low tier, three steady rounds): 0.74 ms per frame (−7.8% FPS). The terrain is 0.40 ms of that; roads, kerbs, drains, pavers and the DTC concrete are 0.34 ms. Drawing the terrain last more than pays for it, but it helps the plain ground too.
+Download: high 2.3 MB colour + 1.1 MB normal; low 0.57 MB colour only. Plus the 0.6 MB Basis transcoder.
+**Noise warning:** on this PC a single benchmark round can be 10–20% off. Judge only by the averages over rounds, and only when the "rounds" row agrees.
 
 ## Phase 3 — Buildings · size: large
 - [ ] Wall materials (plaster, concrete, brick, tile) tinted with each faculty's colours, so the identity stays.
@@ -103,4 +124,5 @@ Both are within budget (5% high, 3% low). The visible gain is modest: sky sheen 
 |---|---|---|
 | 2026-12-16 | — | Plan proposed |
 | 2026-12-16 | 0 | Pipeline, surfaces.js, benchmark built; baseline above. Committed with the DTC/grass experiment (not built into kampus/) |
-| 2026-12-17 | 1 | Sky reflections + baked AO (−2.0% high, −2.0% low); GTAO dropped (−45%). Not committed |
+| 2026-12-17 | 1 | Sky reflections + baked AO (−2.0% high, −2.0% low); GTAO dropped (−45%). Committed f24548f |
+| 2026-12-17 | 2 | Ground and roads, terrain drawn last, low tier without normal maps; benchmark: rounds, warm-up, GPU timing. Committed |

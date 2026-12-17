@@ -9,7 +9,7 @@
 //          block plus a separate alpha, so X and Y only survive cleanly in different slices.
 // and encodes all layers of a group into one KTX2 texture array per kind and tier:
 //   public/textures/<tier>/<group>-color.ktx2    ETC1S
-//   public/textures/<tier>/<group>-normal.ktx2   ETC1S (UASTC was 4× the download for little gain)
+//   public/textures/<tier>/<group>-normal.ktx2   ETC1S (UASTC was 4× the download for little gain); high tier only
 // Height maps are not packed yet; add a third kind when a phase needs them (blending, parallax).
 // plus public/textures/surfaces.json (layer index, tile size, albedo statistics), CREDITS.md,
 // and copies three's Basis transcoder to public/basis/.
@@ -88,7 +88,7 @@ async function wrapResize(file, S, channels) {
 
 const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
-async function pack(maps, S) {
+async function pack(maps, S, { flat = false } = {}) {
   const n = S * S;
   const [alb, nor, rough, ao] = await Promise.all([
     wrapResize(maps.color, S, 3),
@@ -107,8 +107,9 @@ async function pack(maps, S) {
     color[i * 4 + 1] = enc(lg);
     color[i * 4 + 2] = enc(lb);
     color[i * 4 + 3] = rough ? rough[i] : 200;
-    normal[i * 4] = normal[i * 4 + 1] = normal[i * 4 + 2] = nor[i * 3];
-    normal[i * 4 + 3] = nor[i * 3 + 1];
+    // flat layers (normal: false in sources.mjs) cost almost nothing once compressed
+    normal[i * 4] = normal[i * 4 + 1] = normal[i * 4 + 2] = flat ? 128 : nor[i * 3];
+    normal[i * 4 + 3] = flat ? 128 : nor[i * 3 + 1];
     r += lr; g += lg; b += lb; l += lum; l2 += lum * lum;
   }
   const lum = l / n, sd = Math.sqrt(Math.max(0, l2 / n - lum * lum));
@@ -174,12 +175,13 @@ for (const [group, list] of Object.entries(groups)) {
   for (const [tier, S] of Object.entries(SIZES)) {
     console.log(`pack ${group} · ${tier} ${S}px`);
     const packed = [];
-    for (const s of list) packed.push(await pack(maps[s.name], S));
+    for (const s of list) packed.push(await pack(maps[s.name], S, { flat: s.normal === false }));
     mkdirSync(join(OUT, tier), { recursive: true });
-    const files = { color: `${tier}/${group}-color.ktx2`, normal: `${tier}/${group}-normal.ktx2` };
+    // the low tier has no relief (TEXTURE-PLAN.md decision 3), so no normal maps
+    const files = { color: `${tier}/${group}-color.ktx2`, ...(tier === "low" ? {} : { normal: `${tier}/${group}-normal.ktx2` }) };
     writeFileSync(join(OUT, files.color), encodeArray(packed.map((p) => p.color), S, { uastc: UASTC, srgb: true }));
-    writeFileSync(join(OUT, files.normal), encodeArray(packed.map((p) => p.normal), S, { uastc: UASTC, srgb: false, normalMap: true }));
-    console.log(`  ${files.color} ${kb(join(OUT, files.color))} · ${files.normal} ${kb(join(OUT, files.normal))}`);
+    if (files.normal) writeFileSync(join(OUT, files.normal), encodeArray(packed.map((p) => p.normal), S, { uastc: UASTC, srgb: false, normalMap: true }));
+    console.log(`  ${files.color} ${kb(join(OUT, files.color))}` + (files.normal ? ` · ${files.normal} ${kb(join(OUT, files.normal))}` : ""));
     manifest.groups[group].files[tier] = files;
     if (tier === "high")
       list.forEach((s, i) => {

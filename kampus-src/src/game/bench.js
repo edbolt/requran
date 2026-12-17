@@ -40,6 +40,7 @@ export class Bench {
     this.i++;
     this.t = this.i ? 0 : -WARMUP;
     this.frames = [];
+    this.gpu = { ms: 0, frames: 0, busy: false, flushed: false, done: false };
     const s = SPOTS[this.i];
     if (!s) {
       this.state.done = true;
@@ -53,18 +54,44 @@ export class Bench {
     this.rig.snap(this.player);
   }
 
+  // GPU time from the WebGPU timestamp queries. A read returns the duration of every render
+  // pass recorded since the previous read. So: one read when measuring starts (thrown away),
+  // one when it ends, which then covers exactly the measured frames. A read can take a couple
+  // of seconds with an uncapped frame rate, as it waits for the GPU queue.
+  timeGPU(end) {
+    const g = this.gpu, pool = this.renderer.backend?.timestampQueryPool?.render;
+    if (!pool || g.busy || g.done || (end && !g.flushed) || (!end && g.flushed)) return;
+    g.busy = true;
+    const id = this.i;
+    this.renderer.resolveTimestampsAsync("render").then(() => {
+      g.busy = false;
+      if (id !== this.i) return;
+      if (!end) return (g.flushed = true);
+      let ms = 0;
+      for (const d of pool.timestamps?.values() || []) ms += d;
+      const frames = pool.frames?.length || 0;
+      if (frames && Number.isFinite(ms)) Object.assign(g, { ms, frames });
+      g.done = true;
+    }, () => (g.busy = false));
+  }
+
   // once per frame, after rendering, with the real (unclamped) frame time in seconds
   update(dt) {
     if (this.state.done) return;
     this.t += dt;
-    if (this.t > SETTLE) this.frames.push(dt);
-    if (this.t < SETTLE + MEASURE) return;
+    if (this.t > SETTLE) this.timeGPU(this.t >= SETTLE + MEASURE);
+    if (this.t > SETTLE && this.t <= SETTLE + MEASURE) this.frames.push(dt);
+    // wait (up to 6 s more) for the closing GPU read
+    const gpuPending = this.renderer.backend?.trackTimestamp && !this.gpu.done && this.t < SETTLE + MEASURE + 6;
+    if (this.t < SETTLE + MEASURE || gpuPending) return;
     const f = this.frames.sort((a, b) => a - b), sum = f.reduce((a, b) => a + b, 0);
     const info = this.renderer.info.render;
     this.state.results.push({
       spot: SPOTS[this.i].spot,
       fps: +(f.length / sum).toFixed(1),
       p95: +(f[Math.floor(f.length * 0.95)] * 1000).toFixed(1), // ms, the slow frames
+      // ms of GPU work per frame (WebGPU timestamp queries), steadier than FPS; null if unsupported
+      gpu: this.gpu.frames ? +(this.gpu.ms / this.gpu.frames).toFixed(2) : null,
       calls: info.drawCalls ?? info.calls,
       tris: info.triangles,
     });

@@ -6,15 +6,14 @@
  },
  "groups": {
   "main": {
-   "layers": 2,
+   "layers": 6,
    "files": {
     "high": {
      "color": "high/main-color.ktx2",
      "normal": "high/main-normal.ktx2"
     },
     "low": {
-     "color": "low/main-color.ktx2",
-     "normal": "low/main-normal.ktx2"
+     "color": "low/main-color.ktx2"
     }
    }
   }
@@ -53,6 +52,78 @@
     "from": "ambientcg",
     "id": "Grass005",
     "page": "https://ambientcg.com/view?id=Grass005",
+    "license": "CC0 1.0"
+   }
+  },
+  "asphalt": {
+   "group": "main",
+   "layer": 2,
+   "tile": 2.6,
+   "mean": [
+    0.0714,
+    0.0698,
+    0.062
+   ],
+   "lum": 0.0696,
+   "lumStd": 0.2005,
+   "source": {
+    "from": "ambientcg",
+    "id": "Asphalt026A",
+    "page": "https://ambientcg.com/view?id=Asphalt026A",
+    "license": "CC0 1.0"
+   }
+  },
+  "soil": {
+   "group": "main",
+   "layer": 3,
+   "tile": 2.6,
+   "mean": [
+    0.1478,
+    0.105,
+    0.0623
+   ],
+   "lum": 0.111,
+   "lumStd": 0.3878,
+   "source": {
+    "from": "ambientcg",
+    "id": "Ground103",
+    "page": "https://ambientcg.com/view?id=Ground103",
+    "license": "CC0 1.0"
+   }
+  },
+  "pavers": {
+   "group": "main",
+   "layer": 4,
+   "tile": 0.9,
+   "mean": [
+    0.1758,
+    0.1899,
+    0.1773
+   ],
+   "lum": 0.186,
+   "lumStd": 0.3419,
+   "source": {
+    "from": "ambientcg",
+    "id": "PavingStones071",
+    "page": "https://ambientcg.com/view?id=PavingStones071",
+    "license": "CC0 1.0"
+   }
+  },
+  "kerb": {
+   "group": "main",
+   "layer": 5,
+   "tile": 2,
+   "mean": [
+    0.3177,
+    0.2979,
+    0.2497
+   ],
+   "lum": 0.2987,
+   "lumStd": 0.2071,
+   "source": {
+    "from": "ambientcg",
+    "id": "Concrete036",
+    "page": "https://ambientcg.com/view?id=Concrete036",
     "license": "CC0 1.0"
    }
   }

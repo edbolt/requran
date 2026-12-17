@@ -19,7 +19,7 @@ import { buildStreet } from "./world/street.js";
 import { buildVegetation } from "./world/vegetation.js";
 import { buildLandmarks } from "./world/landmarks.js";
 import { loadSurfaces } from "./world/surfaces.js";
-import { grassMaterial } from "./world/grass.js";
+import { groundMaterial } from "./world/ground.js";
 import { useSkyEnvironment } from "./world/skyenv.js";
 import { Collision } from "./world/collision.js";
 import { Graph } from "./world/roadgraph.js";
@@ -61,7 +61,7 @@ async function main() {
   if (TRAILER !== null || BENCH) Math.random = seeded(20261218); // the same crowd and traffic on every take
   if (!navigator.gpu && !FORCE_WEBGL) console.info("WebGPU tiada — guna WebGL2");
 
-  const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: FORCE_WEBGL });
+  const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: FORCE_WEBGL, trackTimestamp: BENCH }); // GPU timing for ?bench
   await renderer.init();
   const backend = renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2";
   renderer.setPixelRatio(Q.pixelRatio);
@@ -101,7 +101,7 @@ async function main() {
   const scenery = buildScenery(terrain);
   scene.add(scenery.group);
   await surfaces;
-  scene.add(terrain.buildMesh(groundTex, grassMaterial(groundTex)));
+  scene.add(terrain.buildMesh(groundTex, groundMaterial(groundTex)));
   const landmarks = buildLandmarks(world, terrain); // before buildings: flags its footprints
   scene.add(landmarks.group);
   const bldg = buildBuildings(world, terrain);
