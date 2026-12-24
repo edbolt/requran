@@ -6,6 +6,7 @@ import { uniform, positionWorld, cameraPosition, normalize, mix, pow, max, dot, 
 import { COLORS, Q } from "../config.js";
 
 // 0 = full day, 1 = full night. Shared by every material that glows after dark.
+const SKY_LAST = new URLSearchParams(location.search).get("skylast") !== "0";
 export const NIGHT = uniform(0);
 
 export function buildSky(scene) {
@@ -34,8 +35,11 @@ export function buildSky(scene) {
   const moon = smoothstep(0.99955, 0.9997, md).mul(0.9).add(pow(max(md, 0), 60).mul(0.12)).mul(U.stars);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
   mat.colorNode = base.add(sunGlow).add(vec3(star)).add(vec3(0.85, 0.9, 1.0).mul(moon));
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(Q.far * 0.9, 32, 16), mat);
-  sky.renderOrder = -1;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(Q.far * (SKY_LAST ? 0.97 : 0.9), 32, 16), mat);
+  // drawn after the other opaque meshes (UPGRADE-PLAN.md Phase B), so the depth test skips
+  // every pixel already covered by the world instead of shading the whole screen first.
+  // ?skylast=0 restores the old order (first).
+  sky.renderOrder = SKY_LAST ? 9 : -1; // (radius 0.97 far: inside the far plane, behind the hills)
   sky.frustumCulled = false;
   scene.add(sky);
 

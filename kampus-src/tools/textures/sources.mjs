@@ -19,7 +19,12 @@ export const SURFACES = [
   { name: "asphalt", from: "ambientcg", id: "Asphalt026A", tile: 2.6, group: "main" }, // roads, car parks
   { name: "soil", from: "ambientcg", id: "Ground103", tile: 2.6, group: "main", normal: false }, // laterite, worn grass
   { name: "pavers", from: "ambientcg", id: "PavingStones071", tile: 0.9, group: "main" }, // interlocking footways
-  { name: "kerb", from: "ambientcg", id: "Concrete036", tile: 2, group: "main", normal: false }, // kerbs, drains, park paths
+  { name: "kerb", from: "ambientcg", id: "Concrete036", tile: 2, group: "main", normal: false }, // kerbs, drains, park paths, flat roofs
+  // Phase 3, buildings
+  { name: "plaster", from: "ambientcg", id: "PaintedPlaster017", tile: 2.5, group: "main", normal: false }, // painted rendered walls
+  { name: "brick", from: "ambientcg", id: "Bricks101", tile: 1.8, group: "main" }, // face-brick walls
+  { name: "rooftile", from: "ambientcg", id: "RoofingTiles012A", tile: 3, group: "main" }, // clay tile hip roofs
+  { name: "metal", from: "ambientcg", id: "CorrugatedSteel005", tile: 2, group: "main" }, // metal-deck roofs, canopies
 ];
 
 // Texture size per quality tier (square, power of two)

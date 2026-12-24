@@ -98,3 +98,31 @@ export function rotate(uv, angle) {
   const c = Math.cos(angle), s = Math.sin(angle);
   return vec2(uv.x.mul(c).sub(uv.y.mul(s)), uv.x.mul(s).add(uv.y.mul(c)));
 }
+
+// A small tiling noise texture (128 px, built once): far cheaper in a shader than hashing.
+// Smooth value noise per channel, with 8 (R), 32 (G), 8 (B) and 16 (A) cells across.
+let noise = null;
+export function noiseTexture() {
+  if (noise) return noise;
+  const N = 128, data = new Uint8Array(N * N * 4);
+  const lattice = (cells, seed) => {
+    const g = Float32Array.from({ length: cells * cells }, (_, i) => fract(Math.sin((i + seed * 1013) * 12.9898) * 43758.5453));
+    return (x, y) => {
+      const fx = (x / N) * cells, fy = (y / N) * cells, i = Math.floor(fx), j = Math.floor(fy);
+      const u = fx - i, v = fy - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+      const at = (a, b) => g[((b + cells) % cells) * cells + ((a + cells) % cells)];
+      return (at(i, j) * (1 - su) + at(i + 1, j) * su) * (1 - sv) + (at(i, j + 1) * (1 - su) + at(i + 1, j + 1) * su) * sv;
+    };
+  };
+  const ch = [lattice(8, 1), lattice(32, 2), lattice(8, 3), lattice(16, 4)];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < 4; c++) data[(y * N + x) * 4 + c] = Math.round(ch[c](x, y) * 255);
+  noise = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.magFilter = THREE.LinearFilter;
+  noise.minFilter = THREE.LinearMipmapLinearFilter;
+  noise.generateMipmaps = true;
+  noise.colorSpace = THREE.NoColorSpace;
+  noise.needsUpdate = true;
+  return noise;
+}
+const fract = (x) => x - Math.floor(x);

@@ -1,6 +1,8 @@
 # Texture plan: CC0 textures for a more photoreal, GTA-like look
 
-Proposed 2026-12-16. Status: **Phase 2 done 2026-12-17**; Phase 3 in progress. Phases 0–2 are committed. Decisions are at the end of this file.
+Proposed 2026-12-16. Status: **Phase 2 done 2026-12-17**; Phase 3 built, waiting for review (over budget on high, see below). Phases 0–2 are committed. Decisions are at the end of this file.
+
+**Since 2026-12-23, Phases 3–6 continue in [UPGRADE-PLAN.md](UPGRADE-PLAN.md)** (buildings, landscape, vehicles, NPCs, light), with the same rules.
 
 Starting point: the DTC concrete and grass experiment from 14 Dec (`src/world/concrete.js`, `grass.js`, `detailtex.js`). It is not committed yet.
 
@@ -81,12 +83,31 @@ All textures together, on against `?tex=0` (low tier, three steady rounds): 0.74
 Download: high 2.3 MB colour + 1.1 MB normal; low 0.57 MB colour only. Plus the 0.6 MB Basis transcoder.
 **Noise warning:** on this PC a single benchmark round can be 10–20% off. Judge only by the averages over rounds, and only when the "rounds" row agrees.
 
-## Phase 3 — Buildings · size: large
-- [ ] Wall materials (plaster, concrete, brick, tile) tinted with each faculty's colours, so the identity stays.
-- [ ] Tropical weathering: black mould streaks under ledges and sun-shades, dirt along the wall base.
-- [ ] Roofs: clay tile, metal deck, moss-stained concrete.
-- [ ] Windows that reflect the sky, with fake interiors (rooms behind the glass) on high only.
-- [ ] Landmarks: DTC (done in the experiment), Perpustakaan Utama, Masjid Ar-Rahman.
+## Phase 3 — Buildings · size: large · built 2026-12-17, waiting for review
+New CC0 surfaces (ambientCG): PaintedPlaster017 (flat normals), Bricks101, RoofingTiles012A, CorrugatedSteel005. The "main" array now has 10 layers. All of it is in `nightWindowsMaterial` (`buildings.js`), shared by the buildings and the landmarks.
+- [x] Wall materials tinted with each faculty's colours, so the identity stays: painted plaster on most walls; face brick (its own colour) on 60% of law buildings, 25% of residential and 10% of the rest. Concrete walls were dropped because they looked like rough stone. High tier only.
+- [x] Tropical weathering: dark, greenish mould streaks running down from every sill and roof edge in irregular columns; red laterite splash at the wall foot. Both tiers.
+- [x] Roofs: clay tile on hip roofs, mapped along the eaves; metal deck on canopies and small flat roofs; weathered concrete with damp ponding stains on large flat roofs. A faint repeat still shows from the air.
+- [x] Windows: smooth, partly mirrored glass that shows the sky (both tiers, landmark glass too). High only: a room behind every pane (interior mapping with walls, floor, ceiling and blinds), lit warm or cool at night.
+- [~] Landmarks: plaster and the new glass on all of them; the DTC keeps its Phase 0 concrete. No landmark-specific materials (library, mosque) yet.
+- [x] Cost work:
+  - The weathering noise comes from a 128 px tiling noise texture (`noiseTexture()` in `surfaces.js`), read once per pixel. Hash noise had cost 1.3 ms.
+  - The room behind the glass is computed only on glass pixels (a branch).
+  - Normal maps are read only for brick, tile and metal within 60 m. Plaster and the flat roofs ship flat normals.
+  - Per-face values (wall frame, surface pick) are worked out per vertex. three.js gives every `vertexStage` its own slot and WebGPU allows 16, so values are packed into vec4s.
+  - Low tier: no building textures. They cost about 4% there; the weathering and the glass stay.
+
+**Cost against Phase 2** (desktop, 1920×1080, WebGPU, six spots, three rounds; Phase 2 checkout served side by side):
+
+| | Phase 2 | Phase 3 | change |
+|---|---|---|---|
+| High | 86.3 FPS · 10.56 ms GPU | 80.1 FPS · 11.48 ms GPU | −7% FPS, +0.9 ms (budget 5%) |
+| Low, normal loads | 8.4–8.6 ms GPU | 8.6–8.9 ms GPU | +0.1 to +0.3 ms (about 2–3%) |
+
+- **High:** over budget. Nearly all of the extra time comes from reading the wall texture. It does not come from the shader maths, the anisotropic filtering, the room interiors or the normal maps. Fetching only within 150 m did not help either.
+- **Low, slow loads:** in about half of the page loads, every spot from the DTC onwards runs ~30% slower, with the same draw calls and triangles. That looks like a GPU speed change, not extra work. It happens with textures off, weathering off and glass off too. Phase 2 showed none of it in 8 loads.
+
+Download: high 3.8 MB colour + 1.9 MB normal; low 0.95 MB colour. Plus the 0.6 MB transcoder, so high is 6.3 MB and low 1.5 MB in all (budget 6–8 MB / 2–3 MB).
 
 ## Phase 4 — Vehicles and street props · size: small
 - [ ] Car paint with a clear-coat shine and some dirt, real tyre and rim materials.
@@ -126,3 +147,4 @@ Download: high 2.3 MB colour + 1.1 MB normal; low 0.57 MB colour only. Plus the 
 | 2026-12-16 | 0 | Pipeline, surfaces.js, benchmark built; baseline above. Committed with the DTC/grass experiment (not built into kampus/) |
 | 2026-12-17 | 1 | Sky reflections + baked AO (−2.0% high, −2.0% low); GTAO dropped (−45%). Committed f24548f |
 | 2026-12-17 | 2 | Ground and roads, terrain drawn last, low tier without normal maps; benchmark: rounds, warm-up, GPU timing. Committed |
+| 2026-12-17 | 3 | Buildings: plaster, brick, tile, metal, mould, glass, interiors (high). High −7% (over budget), low ~2–3% except unexplained slow loads. Not committed, waiting for review |

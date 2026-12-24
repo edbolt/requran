@@ -6,7 +6,7 @@
  },
  "groups": {
   "main": {
-   "layers": 6,
+   "layers": 10,
    "files": {
     "high": {
      "color": "high/main-color.ktx2",
@@ -124,6 +124,78 @@
     "from": "ambientcg",
     "id": "Concrete036",
     "page": "https://ambientcg.com/view?id=Concrete036",
+    "license": "CC0 1.0"
+   }
+  },
+  "plaster": {
+   "group": "main",
+   "layer": 6,
+   "tile": 2.5,
+   "mean": [
+    0.5143,
+    0.5189,
+    0.4954
+   ],
+   "lum": 0.5162,
+   "lumStd": 0.0469,
+   "source": {
+    "from": "ambientcg",
+    "id": "PaintedPlaster017",
+    "page": "https://ambientcg.com/view?id=PaintedPlaster017",
+    "license": "CC0 1.0"
+   }
+  },
+  "brick": {
+   "group": "main",
+   "layer": 7,
+   "tile": 1.8,
+   "mean": [
+    0.3465,
+    0.1696,
+    0.1113
+   ],
+   "lum": 0.203,
+   "lumStd": 0.4496,
+   "source": {
+    "from": "ambientcg",
+    "id": "Bricks101",
+    "page": "https://ambientcg.com/view?id=Bricks101",
+    "license": "CC0 1.0"
+   }
+  },
+  "rooftile": {
+   "group": "main",
+   "layer": 8,
+   "tile": 3,
+   "mean": [
+    0.3087,
+    0.0954,
+    0.0502
+   ],
+   "lum": 0.1375,
+   "lumStd": 0.1529,
+   "source": {
+    "from": "ambientcg",
+    "id": "RoofingTiles012A",
+    "page": "https://ambientcg.com/view?id=RoofingTiles012A",
+    "license": "CC0 1.0"
+   }
+  },
+  "metal": {
+   "group": "main",
+   "layer": 9,
+   "tile": 2,
+   "mean": [
+    0.2283,
+    0.2336,
+    0.2427
+   ],
+   "lum": 0.2331,
+   "lumStd": 0.2511,
+   "source": {
+    "from": "ambientcg",
+    "id": "CorrugatedSteel005",
+    "page": "https://ambientcg.com/view?id=CorrugatedSteel005",
     "license": "CC0 1.0"
    }
   }
