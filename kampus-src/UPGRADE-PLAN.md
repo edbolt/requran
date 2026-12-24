@@ -1,0 +1,125 @@
+# Upgrade plan: buildings, landscape, vehicles and NPCs
+
+Asked for on 2026-12-23: better modelling, lighting, shading and textures for NPCs, vehicles and buildings, one phase at a time, with the performance cost noted for each phase. Before that, study what the real UM looks like and use it in the game.
+
+This plan takes in Phases 3–6 of [TEXTURE-PLAN.md](TEXTURE-PLAN.md): buildings, vehicles and props, vegetation, and light. That plan's pipeline (`surfaces.js`, KTX2 arrays, `npm run bench`) and its rules still apply. The study is in [reference/STUDY.md](reference/STUDY.md), Part 2 (§5–§8).
+
+**Rules for every phase**
+- Budget: at most about **5% FPS on high and 3% on low** per phase, measured with `npm run bench`. Each phase is measured against the previous phase's checkout, served side by side (ABBA rounds, judged on the average).
+- A feature goes on the low tier only if its cost on low stays within 3%.
+- Every new effect has a URL switch so it can be turned off and compared.
+- Everything is procedural or a CC0 texture. No AI 3D, and no photos copied from the study. The player's GLB stays player-only.
+- Each phase ends with screenshots next to the matching reference photos, a bench table here, and a stop for the user's review. Nothing is committed without approval.
+- Token estimates are rough. They cover the build, the bench runs and one round of fixes.
+
+---
+
+## Phase A — Study · ✅ done 2026-12-23
+- [x] Landscape, surfaces, light and people from the reference photos (STUDY.md §5–§7).
+- [x] Game against reality, from screenshots at the bench spots and four faculty spots (§8).
+
+The study found these gaps, biggest first:
+1. **Landscape:** too few, too small trees. No shrubs at the wall feet. Lime-green, even grass. A cyan lake. No KL skyline.
+2. **People:** capsule bodies.
+3. **Walls:** they read as grey concrete instead of faded paint.
+4. **Cars:** flat slabs with no wheel arches.
+5. **Light:** too clear and saturated for KL.
+
+## Phase B — Buildings · size: medium · built 2026-12-23, waiting for review
+Builds on TEXTURE-PLAN Phase 3 (built, not committed), which was over budget on high.
+- [~] Trim the Phase 3 cost. Measured on this PC, high tier, GPU ms per frame against Phase 2:
+  - Building textures off (`notex`, a test switch) brings the GPU time back to Phase 2. So, as found before, the cost is the wall-texture block.
+  - None of these lowered it: a coarser mip (bias 1.5), anisotropy 1 (−0.06 ms), skipping the normal maps (−0.07 ms), reading only within 70 m, skipping the read on plaster, on metal or on downward faces (real branches), no interiors, or the surface picks per pixel instead of per vertex. The cost is the shader as a whole, not the texture read.
+  - A depth pre-pass for the merged building mesh did not help either (±1%), so it was removed.
+  - **Kept:** the sky is now drawn after the world (`sky.js`, `?skylast=0` = old order), so the depth test skips every sky pixel already covered. It saves 0.1–0.35 ms on high, nothing measurable on low.
+- [x] Weathering by building age (attribute `bk`: window style + age, `kindOf()` in `buildings.js`):
+  - mould streaks scale with age; one streak column in five is rust
+  - patchy repainting and green-grey algae at the wall foot (high tier)
+  - new blocks (Canseleri, HIR, Alam Bina) stay clean; the hospital blocks and the mosque get light weathering
+- [x] Windows by building age: louvred glass strips with dark blade edges (older blocks), light painted steel grilles (colleges), tinted glass (new blocks, hospital). Past ~45 m the thin lines fade to their average shade, so they don't shimmer. Lit rooms at night show through the grilles and blades.
+- [x] Modelling on flat roofs (`roofKit()` in `facades.js`, in the merged mesh, `?detail=0` off):
+  - a concrete coping proud of the wall along the roof edge (high only)
+  - a stair/lift tower on blocks of 3+ floors, and a water-tank room on most blocks, only where they fit the footprint
+  - dark drainpipes down up to four corners
+- [x] Landmarks: gold-leaf metal on the domes and finials (sky reflections), clay tile on the mosque's maroon skirt roof, metal deck above.
+- [ ] Not done, moved on: entrance railings (the porches already have steps). Walls still read grey in shade. That is most likely the light (the dark olive ground colour of the hemisphere light), so it goes to Phase F.
+- Technical: WebGPU allows 8 vertex buffers per pipeline. The new attribute made 9, so `glow`, `pat`, `surf` and `bk` now share one interleaved buffer.
+
+**Cost against Phase 2** (desktop, 1920×1080, WebGPU, six spots, three steady rounds; Phase 2 checkout on port 5198). This is Phase 3 and Phase B together:
+
+| | Phase 2 | Phase B | change |
+|---|---|---|---|
+| High | 90.9 FPS · 2.93 ms GPU | 90.2 FPS · 3.38 ms GPU | −0.8% FPS, +0.45 ms GPU (+15%) |
+| Low | 109.7 FPS · 2.04 ms GPU | 105.9 FPS · 2.22 ms GPU | −3.5% FPS, +0.18 ms GPU (+9%) |
+
+Draw calls are unchanged (503 high, 399 low). Triangles: +96k on high (2.67M → 2.76M, shadows included), +17k on low.
+
+- **Read this carefully:** on this PC the game is now CPU-bound. The GPU needs 3.4 ms of an 11 ms frame. So the FPS barely moves on high, but the GPU time is over the 5% budget on both tiers. It would show as lost FPS on a GPU-bound machine: a weak laptop, or a phone on the low tier.
+- The machine has changed since the 17 Dec runs. GPU time per frame was 10.6 ms then and is about 3 ms now, for the same Phase 2 build. Absolute numbers from before 23 Dec are not comparable.
+- Low tier: no building textures, as before. It keeps the weathering and the glass, and adds the window styles and the roof kit (without the coping).
+
+## Phase B2 — Infrastructure fixes · built 2026-12-24, waiting for review
+Asked for by the user on 24 Dec: fix what looks odd or incorrect. Found with aerial shots and a conflict count.
+- [x] Roads run level across slopes (`Terrain.gradeRoads`): tilted road sections 153 → 3 of 1,608 on high, 8 on low. The road mesh follows the ground in between, so grass rarely shows through.
+- [x] `roadgrid.js`: one shared "is this on a road" test. Lamps on roads 9 → 0. Canopy posts are skipped on roads (164 of 1,699 stood on one) and inside buildings. Guardhouses, booms and gate pillars keep off every road; where no free spot exists there is none.
+- [x] Viaducts: parapets, barriers and edge lines open where ways merge; pillars avoid roads and lower decks; asphalt grain.
+- [x] Lake: olive water with no repeating pattern, low concrete lip, even bank on the mapped outline.
+- [x] Streams are open concrete drains instead of blurred blue paint.
+- [x] Car parks (`parking.js`): one asphalt sheet, kerb, 740 bays, parked cars (458 high, 159 low), solid to walk into.
+- [x] Crossings: at least ~40 real metres apart, off junctions and road names; rumble bars on named roads only.
+- [ ] Left: 24 mapped roads run through buildings (some are real covered passages, some may be map errors; needs local knowledge). A few small kerb gaps at Y-junctions. Bays follow the mapped aisles, so some lots look loose.
+
+| | before | after |
+|---|---|---|
+| High, 6 spots | 70.3 FPS · 12.20 ms GPU | 69.6 FPS · 13.13 ms GPU (−1% FPS, +8% GPU) |
+| Low, 3 spots, after merging and hiding far cars | 101.3 FPS · 9.30 ms GPU | 102.7 FPS · 9.16 ms GPU (level, spots vary −7% to +19%) |
+
+"Before" is Phase B as built, not Phase 2. High was measured before far cars were hidden, so it should be no worse now. Two rounds each. The GPU ran much slower than on 23 Dec (12 ms against 3 ms for the same scene), so compare only within a table.
+
+## Phase C — Landscape · size: large (heaviest) · est. 350–500k tokens
+- [ ] Trees: avenues of big shade trees whose crowns meet over the main roads; more trees on lawns and slopes; bamboo clumps by the lake and streams; royal, areca and fan palms by entrances. Bark texture; leaf cards with cut-out alpha on high only.
+- [ ] Shrubs: hedges, cordyline and ixora beds along every building foot and entrance, and planters (one instanced kit).
+- [ ] Grass: olive tones, worn yellow patches, laterite on banks and path edges, longer and darker on slopes (in `ground.js` and `painter.js`).
+- [ ] Slopes: blue railings along the drains at the foot of banks, and retaining walls where terraces are cut.
+- [ ] Lake: olive-green, still water that reflects the trees, grass down to a low concrete lip.
+- [ ] A KL skyline on the horizon to the east and north: generic tower silhouettes, with one Merdeka 118-like spire, fading in the haze.
+- **Perf notes:** the biggest risk of the whole plan. Every tree and shrub must be instanced per tile. Far trees become impostors (flat billboards) beyond about 150 m. Leaf cards (overdraw) are high only. The low tier gets half the density. The terrain already draws last, so the extra trees hide ground pixels and may win some time back.
+
+## Phase D — Vehicles · size: medium · est. 200–300k tokens
+- [ ] Traffic cars: rounded panels (chamfered side profile, tumblehome), wheel arches with dark liners, tyres with sidewalls and five-spoke rims, window frames and pillars, door lines and handles drawn in the shader, wing mirrors.
+- [ ] Paint: clear-coat shine (sky reflections, already in place), road dust on the lower body, a lighter dusty tint on parked cars.
+- [ ] UM bus: rounded roof edges, window pillars, wheel arches and doors; grime on the livery; better rims. The e-bus too.
+- [ ] Motorbikes: parked in rows outside the blocks, instanced.
+- [ ] A soft contact shadow under every car and bus, so they sit on the road on the low tier too.
+- **Perf notes:** traffic stays one instanced mesh per car type, so the only extra cost is triangles (about 1.5k to 3k per car). The bus is a single mesh.
+
+## Phase E — NPCs (students) · size: large · est. 300–450k tokens
+- [ ] New sculpted low-poly bodies, about 800–1200 triangles each: shoulders, waist, collars, sleeves, hands, shoes and a simple face.
+  - Brothers: T-shirt, polo or shirt; jeans or slacks; a baju Melayu and kopiah variant; a backpack or sling bag.
+  - Sisters: baju kurung (plain or patterned); a blouse with a long skirt; a tudung bawal that drapes in a point over the chest; a tote or backpack.
+- [ ] GPU animation: every part is in one mesh per body type. The walk, greeting wave, hand on the chest, chatting and the step-back are computed in the vertex shader from a few numbers per person, with knees and elbows that bend.
+- [ ] Shading: cloth roughness, soft skin, a faint rim light so people stand out, and a blob shadow at the feet on both tiers (only the high tier casts real shadows).
+- [ ] The same body replaces the plain capsule body used by the sister avatar and by friends in missions.
+- **Perf notes:** this phase should make the game **faster**. Today it is 10 instanced parts, so 20 draw calls with shadows, and 10 matrices per person computed on the CPU every frame. After: 2 meshes, 4 draw calls, and one matrix plus 8 numbers per person. Triangles rise from about 20k to about 40k for 36 people, which is small.
+
+## Phase F — Light, haze and the final check · size: medium · est. 200–300k tokens
+Takes in TEXTURE-PLAN Phase 6.
+- [ ] KL haze: distance fog that is more blue-grey, slightly lower saturation, softer midday shadows, an overcast afternoon option.
+- [ ] A warm colour grade (a lookup table), with a bloom test held against the budget.
+- [ ] Night: the new windows lit, car and bus lights on the new bodies, NPCs under the lamps.
+- [ ] A full bench of every phase together on both tiers, a check on a real phone, then the build into `kampus/`.
+- **Perf notes:** post effects cost fill rate, which is this PC's main GPU cost (see the 2026-12-11 retro test and the dropped GTAO). Measure the bare post pipeline before adding anything.
+
+---
+
+## Decisions (2026-12-23)
+1. **Order:** B → C → D → E → F (buildings, landscape, vehicles, NPCs, light).
+2. **Phase 3:** keep the uncommitted TEXTURE-PLAN Phase 3 work and trim it to budget as the first step of Phase B.
+3. **Crowd:** keep Malay dress only, with more variety in the clothes.
+
+## Log
+| Date | Phase | Note |
+|---|---|---|
+| 2026-12-23 | A | Study Part 2 (landscape, surfaces, light, people, game against reality); plan written |
+| 2026-12-23 | B | Buildings: weathering by age, window styles, roof kit, gold domes, sky drawn last. With Phase 3: high −0.8% FPS / +15% GPU, low −3.5% FPS / +9% GPU against Phase 2. Not committed, waiting for review |
+| 2026-12-24 | B2 | Infrastructure: level roads, props off roads, viaduct merges, lake, drains, car parks, crossings. High −1% FPS / +8% GPU, low level. Not committed, waiting for review |

@@ -16,6 +16,7 @@ import { buildScenery } from "./world/scenery.js";
 import { buildRoads } from "./world/roads.js";
 import { buildLamps } from "./world/lamps.js";
 import { buildStreet } from "./world/street.js";
+import { buildParking } from "./world/parking.js";
 import { buildVegetation } from "./world/vegetation.js";
 import { buildLandmarks } from "./world/landmarks.js";
 import { loadSurfaces } from "./world/surfaces.js";
@@ -79,6 +80,8 @@ async function main() {
   status("Membina muka bumi…");
   await frame();
   const terrain = new Terrain(dem, Q.terrainCell);
+  const nearLake = (p) => world.water.some((w) => p.p.some(([x, z]) => pointInRing(x, z, w.p) || closestOnRing(x, z, w.p)[2] < 15));
+  terrain.gradeRoads([...world.roads, ...world.paths.filter(nearLake)].filter((r) => !r.b && !r.u));
   terrain.carveWater(world.water);
   const gorges = carveGorges(world, terrain);
   const hwPlan = planHighways(world, terrain);
@@ -111,7 +114,7 @@ async function main() {
   scene.add(buildWater(world, terrain));
   const bridges = buildBridges(world, terrain);
   if (bridges.mesh) scene.add(bridges.mesh);
-  const highways = buildHighways(hwPlan, terrain);
+  const highways = buildHighways(hwPlan, terrain, world);
   scene.add(highways.group);
   const ravines = buildGorges(gorges, terrain);
   scene.add(ravines.group);
@@ -136,6 +139,9 @@ async function main() {
     scene.add(street);
     if (DEBUG) console.info("street", street.userData.stats);
   }
+  const parking = buildParking(world, terrain, col);
+  scene.add(parking);
+  if (DEBUG) console.info("parking", parking.userData.stats);
   const roadGraph = new Graph(world.roads.filter((r) => !r.elevated && !r.u && !/^(motorway|trunk)/.test(r.k)));
   const inCampus = (x, z) => world.boundary.some((r) => pointInRing(x, z, r));
   const plan = planBusLine(roadGraph, world.pois.filter((p) => p.k === "bus_stop" && inCampus(p.p[0], p.p[1])));
@@ -484,6 +490,7 @@ async function main() {
       crowd.update(dt, { focus, cam: camera, onFoot: false, rider: null, female: false });
       env.follow(focus, camera.position);
       scenery.update(dt);
+      parking.userData.update?.(camera.position);
       lamps.update(dt, focus, dn.night);
       for (const L of flood) { L.visible = dn.night > 0.03; L.intensity = dn.night * 150; }
       for (const v of [bike, bus, car, ...(busLine?.buses.map((b) => b.v) || [])]) v?.setNight(dn.night);
@@ -565,6 +572,7 @@ async function main() {
     rig.update(dt, input, player, col);
     env.follow(player.pos, camera.position);
     scenery.update(dt);
+    parking.userData.update?.(camera.position);
     lamps.update(dt, player.pos, dn.night);
     for (const L of flood) { L.visible = dn.night > 0.03; L.intensity = dn.night * 150; }
     for (const v of [bike, bus, car, ...(busLine?.buses.map((b) => b.v) || [])]) v?.setNight(dn.night);

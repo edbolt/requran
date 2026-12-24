@@ -4,7 +4,8 @@
 // - landmarks (b.landmark) are skipped here and built by landmarks.js
 import * as THREE from "three/webgpu";
 import { COLORS, WORLD, QUALITY } from "../config.js";
-import { area2, hash, obb } from "./geo.js";
+import { area2, hash, obb, pointInRing } from "./geo.js";
+import { groundRoads } from "./roadgrid.js";
 import { ZONES, assignZones, decorate, roofKit, isScreenWall, buildAC, buildCodes, RoadIndex } from "./facades.js";
 import { NIGHT } from "./sky.js";
 import { attribute, positionWorld, normalWorld, cameraPosition, floor, fract, abs, smoothstep, hash as nhash, step, mix, color, float, vec2, vec3, vec4, max, min, select, texture, int, luminance, Fn, If, vertexStage, dFdx, dFdy } from "three/tsl";
@@ -154,7 +155,7 @@ export function hipRoof(acc, box, y, color, overhang = 0.5) {
 
 // Covered walkways / carports (OSM building=roof|carport): a thin slab on posts you can walk under
 const CANOPY = /^(roof|carport)$/;
-function canopy(acc, b, terrain) {
+function canopy(acc, b, terrain, world) {
   const r = b.p;
   const [, gMax] = groundRange(r, terrain);
   const y = gMax + 3.4, metal = new THREE.Color(0x9aa1a6), post = new THREE.Color(0xd8d8d4);
@@ -162,12 +163,15 @@ function canopy(acc, b, terrain) {
   extrudeWalls(acc, r, null, y, y, y + 0.3, 1, metal, metal, { bands: false });
   flatRoof(acc, r, null, y + 0.3, metal);
   flatRoof(acc, r, null, y, metal.clone().multiplyScalar(0.75), true);
-  // posts along the outline, every ~6 m
+  // posts along the outline, every ~6 m; plain steel, and none on a road or inside a building
+  const roads = groundRoads(world), solid = world.buildings.filter((o) => o !== b && !CANOPY.test(o.t || "") && Math.abs(o.p[0][0] - r[0][0]) < 150 && Math.abs(o.p[0][1] - r[0][1]) < 150);
+  acc.surf = -1;
   for (let i = 0; i < r.length; i++) {
     const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length], len = Math.hypot(bx - ax, bz - az);
     const n = Math.max(1, Math.round(len / 6));
     for (let k = 0; k < n; k++) {
       const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, g = terrain.heightAt(x, z), h = 0.12;
+      if (roads.on(x, z, null, 0.3) || solid.some((o) => pointInRing(x, z, o.p))) continue;
       extrudeWalls(acc, [[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]], null, g - 0.3, g, y, 1, post, post, { bands: false });
     }
   }
@@ -181,7 +185,7 @@ export function buildBuildings(world, terrain) {
     if (b.landmark) return;
     if (CANOPY.test(b.t || "")) {
       b.top = -Infinity; // no collision: walk underneath
-      if (!b.skip) canopy(acc, b, terrain);
+      if (!b.skip) canopy(acc, b, terrain, world);
       return;
     }
     const r = b.p;

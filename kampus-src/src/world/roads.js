@@ -8,7 +8,8 @@
 import * as THREE from "three/webgpu";
 import { attribute, positionWorld, cameraPosition, floor, fract, step, mix, color, float, smoothstep, hash, distance, vec2, vec3, max, min, abs, normalWorld, select } from "three/tsl";
 import { COLORS, QUALITY } from "../config.js";
-import { pointInRing } from "./geo.js";
+import { pointInRing, pointInPoly, bbox } from "./geo.js";
+import { RoadGrid, groundRoads } from "./roadgrid.js";
 import { surface, sample, contrast, perturb, nearFade, rotate } from "./surfaces.js";
 
 const LOW = QUALITY === "low";
@@ -33,11 +34,12 @@ export function buildRoads(world, terrain, { spawn } = {}) {
   for (const r of roads) for (const p of [r.p[0], r.p.at(-1)]) if (count.get(key(p)) >= 2) junctions.add(p[0], p[1], r.w / 2 + 2);
   // where two ways overlap (slip lanes, Y-splits, merges) one road's edge runs across the
   // other's asphalt: no raised kerb there, only the painted edge line
-  const onRoad = new RoadGrid();
-  roads.forEach((r) => onRoad.add(r));
+  const onRoad = groundRoads(world);
   // footpaths, so no drain is laid across one
-  const walk = new RoadGrid();
-  paths.forEach((p) => walk.add(p));
+  const walk = new RoadGrid(paths);
+  // car parks: their aisles are not drawn as roads, the whole lot is one sheet of asphalt
+  const lots = world.parking.map((p) => ({ p, b: bbox(p.p) }));
+  const inLot = ([x, z]) => lots.some(({ p, b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && pointInPoly(x, z, p));
 
   const asphalt = new Strip(true), pathStrip = new Strip(), paverStrip = new Strip(), lines = new Strip(), blue = new Strip(), kerbs = new Kerbs(), drains = new Strip(true);
   // footways and pedestrian areas are red interlocking pavers on campus; park paths stay plain
@@ -46,17 +48,25 @@ export function buildRoads(world, terrain, { spawn } = {}) {
   const stops = world.pois.filter((p) => p.k === "bus_stop").map((p) => p.p);
   const atStop = (q) => stops.some((s) => Math.abs(s[0] - q[0]) < 9 && Math.abs(s[1] - q[1]) < 9);
   for (const r of roads) {
-    const pts = resample(r.p, SAMPLE);
+    const narrow = r.w < 4.8, pts = resample(r.p, narrow ? 1.5 : SAMPLE);
     // lane width, for the tyre tracks (lanes counted from the left edge)
     const lanes = r.o ? Math.max(1, Math.round(r.w / 3.3)) : 2 * Math.max(1, Math.round(r.w / 6.6));
-    ribbon(asphalt, terrain, pts, r.w / 2, -r.w / 2, 0.1, r.w / lanes);
-    if (r.w < 4.8) continue;
+    // the inner cuts follow the ground between the edges, so no hump shows through the road
+    const cuts = r.w > 5 ? [0.25, 0.5, 0.75] : [0.5];
+    for (const run of narrow ? runs(pts, (p) => !inLot(p)) : [pts]) ribbon(asphalt, terrain, run, r.w / 2, -r.w / 2, 0.1, r.w / lanes, cuts);
+    if (narrow) continue;
     // edge lines (continuous) and centre dashes, cut around junctions
     const hw = r.w / 2;
     const fine = resample(r.p, 1.5);
     for (const run of runs(fine, (p) => !junctions.near(p[0], p[1]))) {
-      ribbon(lines, terrain, run, hw - 0.3, hw - 0.5, 0.13);
-      ribbon(lines, terrain, run, -hw + 0.5, -hw + 0.3, 0.13);
+      for (const sd of [1, -1]) {
+        // no edge line across another road's lanes (merges, slip roads)
+        const clear = (p, i) => {
+          const [sx, sz] = side(run[Math.max(0, i - 1)], run[Math.min(run.length - 1, i + 1)]);
+          return !onRoad.on(p[0] + sx * (hw - 0.4) * sd, p[1] + sz * (hw - 0.4) * sd, r, -0.6);
+        };
+        for (const part of runs(run, clear)) ribbon(lines, terrain, part, hw * sd - 0.4 * sd + 0.1, hw * sd - 0.4 * sd - 0.1, 0.13);
+      }
       if (/^(motorway|trunk)/.test(r.k)) continue;
       for (const sd of [1, -1]) {
         // probe just outside this edge, on the kerb top and a little beyond it
@@ -66,6 +76,7 @@ export function buildRoads(world, terrain, { spawn } = {}) {
           return ![0.25, 0.8].some((d) => onRoad.on(p[0] + sx * (hw + d) * sd, p[1] + sz * (hw + d) * sd, r));
         };
         for (const part of runs(run, free)) {
+          if (part.length < 4) continue; // no stubs between two side roads
           kerbs.add(terrain, part, hw * sd, sd, atStop);
           // monsoon drain right behind the kerb, unless a footpath runs there
           const open = (p, i) => {
@@ -73,7 +84,7 @@ export function buildRoads(world, terrain, { spawn } = {}) {
             const [sx, sz] = side(o, q), d = (hw + 0.65) * sd;
             return !walk.on(p[0] + sx * d, p[1] + sz * d, null, 0.6) && !onRoad.on(p[0] + sx * (hw + 1.1) * sd, p[1] + sz * (hw + 1.1) * sd, r);
           };
-          for (const dr of runs(part, open)) ribbon(drains, terrain, dr, sd > 0 ? hw + 1 : -hw - 0.3, sd > 0 ? hw + 0.3 : -hw - 1, 0.09);
+          for (const dr of runs(part, open)) if (dr.length > 5) ribbon(drains, terrain, dr, sd > 0 ? hw + 1 : -hw - 0.3, sd > 0 ? hw + 0.3 : -hw - 1, 0.09);
         }
       }
     }
@@ -87,6 +98,25 @@ export function buildRoads(world, terrain, { spawn } = {}) {
       const strip = /^L[ie]ngkungan Budi/.test(r.n || "") ? blue : lines;
       for (const run of runs(fine, dash)) ribbon(strip, terrain, run, 0.12, -0.12, 0.13);
     }
+  }
+
+  // streams on campus are open concrete drains, up to river width (Sungai Pantai)
+  const inside = world.buildings.map((b) => ({ r: b.p, b: bbox(b.p) }));
+  for (const s of world.streams) {
+    if (s.u) continue;
+    const w = Math.max(1.6, s.w), h = w / 2;
+    const dry = ([x, z]) => {
+      const g = s.gorge;
+      return !(g && x > g.x0 && x < g.x1 && z > g.z0 && z < g.z1) && !onRoad.on(x, z, null, 0.3) && !walk.on(x, z, null, 0.2) && !world.water.some((l) => pointInPoly(x, z, l)) &&
+        !inside.some(({ r, b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && pointInRing(x, z, r));
+    };
+    for (const run of runs(resample(s.p, 2), dry)) ribbon(drains, terrain, run, h, -h, 0.1, w, w > 3 ? [0.2, 0.4, 0.6, 0.8] : [0.5]);
+  }
+
+  // car parks: a low concrete kerb round the lot, open where a road or path comes in
+  for (const { p } of lots) {
+    const ring = resample([...p.p, p.p[0]], 1.5);
+    for (const run of runs(ring, ([x, z]) => !onRoad.on(x, z, null, 0.4) && !walk.on(x, z, null, 0.2))) ribbon(pathStrip, terrain, run, 0.16, -0.16, 0.16);
   }
 
   const group = new THREE.Group();
@@ -151,6 +181,7 @@ function buildNameDecals(world, roads, terrain, spawn) {
     const across = Math.min(3.6, s.w / 2 - 0.35), along = Math.min(s.len * 0.85, across * (CH / CW) * 4.2); // road lettering is stretched ~4× along the lane
     const cx = (ax + bx) / 2 + lx * (s.w / 4), cz = (az + bz) / 2 + lz * (s.w / 4);
     const u0 = col / 2, u1 = (col + 1) / 2, v0 = row / 8, v1 = (row + 1) / 8;
+    (world.nameSpots ??= []).push({ x: cx, z: cz, r: along / 2 }); // no crossings or bars over it
     const N = 4, base = pos.length / 3;
     for (let k = 0; k <= N; k++) {
       const t = 0.5 - k / N; // k=0 → far end (page top)
@@ -375,14 +406,15 @@ class Strip {
   }
 }
 
-// Ribbon between lateral offsets a (left) and b (right) of a polyline, draped on the terrain
-function ribbon(strip, terrain, pts, a, b, lift, lane = a - b) {
+// Ribbon between lateral offsets a (left) and b (right) of a polyline, draped on the terrain.
+// cuts: extra lengthwise cuts, as fractions of the way from a to b
+function ribbon(strip, terrain, pts, a, b, lift, lane = a - b, cuts = []) {
   if (pts.length < 2) return;
-  const base = strip.pos.length / 3;
+  const base = strip.pos.length / 3, across = [0, ...cuts, 1], n = across.length;
   let along = 0;
   for (let i = 0; i < pts.length; i++) {
     if (i) along += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    if (strip.rd) strip.rd.push(along, 0, a - b, lane, along, a - b, a - b, lane);
+    if (strip.rd) for (const f of across) strip.rd.push(along, f * (a - b), a - b, lane);
     const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)];
     // mitred side vector (average of neighbouring segment normals)
     let n1 = side(o, p), n2 = side(p, q);
@@ -392,13 +424,16 @@ function ribbon(strip, terrain, pts, a, b, lift, lane = a - b) {
     const l = Math.hypot(sx, sz) || 1;
     sx /= l; sz /= l;
     const m = 1 / Math.max(0.5, sx * n1[0] + sz * n1[1]);
-    for (const off of [a, b]) {
+    for (const f of across) {
+      const off = a + (b - a) * f;
       const x = p[0] + sx * off * m, z = p[1] + sz * off * m;
       strip.pos.push(x, terrain.heightAt(x, z) + lift, z);
     }
     if (i) {
-      const L0 = base + (i - 1) * 2, R0 = L0 + 1, L1 = L0 + 2, R1 = L0 + 3;
-      strip.idx.push(L0, R0, L1, R0, R1, L1);
+      for (let k = 0; k < n - 1; k++) {
+        const L0 = base + (i - 1) * n + k, R0 = L0 + 1, L1 = L0 + n, R1 = L1 + 1;
+        strip.idx.push(L0, R0, L1, R0, R1, L1);
+      }
     }
   }
 }
@@ -425,36 +460,6 @@ function runs(pts, test) {
   });
   if (cur.length > 1) out.push(cur);
   return out;
-}
-
-// road centrelines bucketed in 16 m cells: is a point on some other road's asphalt?
-class RoadGrid {
-  constructor() { this.g = new Map(); }
-  add(r) {
-    const hw = r.w / 2;
-    for (let i = 1; i < r.p.length; i++) {
-      const [ax, az] = r.p[i - 1], [bx, bz] = r.p[i];
-      const seg = [ax, az, bx, bz, hw, r];
-      for (let x = Math.floor((Math.min(ax, bx) - hw) / 16); x <= Math.floor((Math.max(ax, bx) + hw) / 16); x++)
-        for (let z = Math.floor((Math.min(az, bz) - hw) / 16); z <= Math.floor((Math.max(az, bz) + hw) / 16); z++) {
-          const k = x * 100003 + z;
-          if (!this.g.has(k)) this.g.set(k, []);
-          this.g.get(k).push(seg);
-        }
-    }
-  }
-  // within the asphalt of another way (margin: metres beyond the edge; negative = inside)
-  on(x, z, self, margin = -0.15) {
-    const l = this.g.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16));
-    if (!l) return false;
-    for (const [ax, az, bx, bz, hw, r] of l) {
-      if (r === self) continue;
-      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
-      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < hw + margin) return true;
-    }
-    return false;
-  }
 }
 
 class JunctionGrid {

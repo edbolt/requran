@@ -29,7 +29,7 @@ node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only
 
 ## Textures and benchmark
 
-The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md).
+The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md); from Phase 3 on it continues in [UPGRADE-PLAN.md](UPGRADE-PLAN.md) (buildings, landscape, vehicles, NPCs, light). The sky is drawn after the opaque world (`?skylast=0` restores the old order).
 
 - **Add a surface:** add a line to `tools/textures/sources.mjs` (ambientCG or Poly Haven id, CC0 only), run `npm run data:tex`, then `surface("name")` in a shader. The 2K downloads are cached in `tools/.cache/textures/`.
 - **Ground wear** (`painter.js`): oil stains in car parks, concrete aprons round buildings, worn verges along roads and paths, desire lines where paths turn, all painted once at load. `ground.js` shows soil texture on the warm colours and asphalt on the grey ones.
@@ -47,10 +47,12 @@ The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md).
 | `src/game/perfguard.js` | Auto-downgrade: if FPS stays under 24, steps down resolution → shadows → view distance → resolution, and remembers the level per device (`localStorage` `kampus-perf`) |
 | `src/world/` | Data loading, terrain + lake carving, ground painter, collision |
 | `src/world/roads.js` | Road and path meshes, markings, painted road names, kerbs and monsoon drains. Textured asphalt (tyre tracks, patches, dusty edges), worn paint, concrete kerbs and pavers |
-| `src/world/buildings.js` | Extruded buildings, window bands, hip roofs (shared kit for landmarks) |
-| `src/world/facades.js` | Faculty palettes (zone from block code, name or nearest named building), sun-shade ledges, columns, porches, instanced air-con units, block-code decals, honeycomb screens (`?detail=0` turns the extra geometry off) |
+| `src/world/buildings.js` | Extruded buildings, window bands, hip roofs (shared kit for landmarks). Building material: wall and roof textures (high only) picked per vertex (`surf` attribute) over the faculty colours, mould and rust streaks, patchy paint and algae scaled by building age, window styles (louvres, grilles, tinted glass; `bk` attribute, `kindOf()`), glass that reflects the sky, rooms behind the windows on high (interior mapping) |
+| `src/world/facades.js` | Faculty palettes (zone from block code, name or nearest named building), sun-shade ledges, columns, porches, roof copings, stair towers, water tanks and drainpipes (`roofKit()`), instanced air-con units, block-code decals, honeycomb screens (`?detail=0` turns the extra geometry off) |
 | `src/world/signs.js` | Faculty name plinths with flagpoles and navy department boards, using the real names from OSM (one canvas atlas) |
 | `src/world/street.js` | Zebra crossings (yellow and white) with rumble bars where footways cross roads, boom gates, guardhouses and gate pillars from `data/barriers.json`, the main "UNIVERSITI MALAYA" arch, state-flag banners on the lamp posts of named roads |
+| `src/world/parking.js` | Car-park bay lines and parked cars, along the mapped aisles |
+| `src/world/roadgrid.js` | The shared "is this point on a road" test, used before placing anything near roads |
 | `src/world/landmarks.js` | Procedural landmarks keyed by OSM name (DTC, Perpustakaan Utama, Masjid Ar-Rahman) |
 | `src/world/concrete.js` | Board-marked concrete on the DTC: surface "concrete" over the vertex colours, panel joints and rain streaks in the shader (`?dtctex=0` turns it off) |
 | `src/world/ground.js` | Terrain material: grass, soil or asphalt texture per pixel, picked from the colour of the painted ground (`?groundtex=0` turns it off) |

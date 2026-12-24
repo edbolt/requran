@@ -7,6 +7,7 @@ import { uv, length, smoothstep, pow, color, float, vec3 } from "three/tsl";
 import { QUALITY } from "../config.js";
 import { NIGHT } from "./sky.js";
 import { pointInRing } from "./geo.js";
+import { groundRoads } from "./roadgrid.js";
 
 const SPACING = 30, POLE = 6.2, POOL = 6.5;
 const key = (p) => p[0].toFixed(2) + "," + p[1].toFixed(2);
@@ -21,7 +22,7 @@ export function buildLamps(world, terrain, col) {
   for (const r of roads) for (const p of r.p) if (count.get(key(p)) >= 2) junctions.push(p);
   const nearJunction = (x, z) => junctions.some((p) => Math.abs(p[0] - x) < 9 && Math.abs(p[1] - z) < 9);
 
-  const lamps = [];
+  const lamps = [], onRoad = groundRoads(world);
   const taken = (x, z) => lamps.some((l) => Math.abs(l.x - x) < 12 && Math.abs(l.z - z) < 12);
   for (const r of roads) {
     const side = r.o ? 1 : r.p.length % 2 ? 1 : -1; // one side per road, like most campus roads
@@ -34,7 +35,7 @@ export function buildLamps(world, terrain, col) {
       for (; acc < len; acc += SPACING) {
         const cx = ax + dx * acc, cz = az + dz * acc;
         const off = r.w / 2 + 0.9, x = cx + dz * side * off, z = cz - dx * side * off;
-        if (!inCampus(x, z) || nearJunction(cx, cz) || col.solidAt(x, z, 0.6) || taken(x, z)) continue;
+        if (!inCampus(x, z) || nearJunction(cx, cz) || onRoad.on(x, z, null, 0.3) || col.solidAt(x, z, 0.6) || taken(x, z)) continue;
         // arm points back over the road
         lamps.push({ x, z, y: terrain.heightAt(x, z), ax: -dz * side, az: dx * side, main: !!r.n && r.w >= 5.5 && r.k !== "service" });
       }

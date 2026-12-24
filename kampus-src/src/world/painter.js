@@ -52,7 +52,8 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
   const greenColor = { forest: COLORS.forest, scrub: COLORS.scrub, park: COLORS.park, grass: COLORS.park, pitch: COLORS.pitch };
   const order = ["forest", "scrub", "grass", "park", "pitch"];
   for (const kind of order) for (const g of world.green) if (g.k === kind) fillPoly(g, greenColor[kind]);
-  for (const p of world.parking) fillPoly(p, COLORS.parking);
+  // car parks are asphalt; the map keeps them lighter than the roads
+  for (const p of world.parking) fillPoly(p, buildings ? COLORS.parking : "#5a5d61");
 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -72,20 +73,20 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
   }
 
   // streams
-  // streams/drains: narrow and muted on the ground (vivid only on the map)
-  ctx.strokeStyle = buildings ? COLORS.water : "#5d8f8a";
-  for (const s of world.streams) { line(s.p); ctx.lineWidth = buildings ? s.w : s.w * 0.6; ctx.stroke(); }
-  // sandy/stony shore band, then the lake bed
-  ctx.strokeStyle = "#b7ad8e";
-  ctx.lineWidth = 5;
+  // blue on the map; on the ground they are concrete drains (roads.js) with worn banks
+  ctx.strokeStyle = buildings ? COLORS.water : "rgba(120,112,84,0.55)";
+  for (const s of world.streams) { line(s.p); ctx.lineWidth = buildings ? s.w : Math.max(1.6, s.w) + 1; ctx.stroke(); }
+  // a thin worn band along the shore, then the lake bed
+  ctx.strokeStyle = buildings ? "#b7ad8e" : "#8c8a62";
+  ctx.lineWidth = buildings ? 5 : 2.4;
   for (const w of world.water) { ctx.beginPath(); ring(w.p); ctx.stroke(); }
-  for (const w of world.water) fillPoly(w, buildings ? COLORS.water : "#5a8f86");
+  for (const w of world.water) fillPoly(w, buildings ? COLORS.water : "#4d5638");
 
   // footpaths
   // footways are red pavers on campus (see roads.js), park paths plain
   for (const p of world.paths) {
     ctx.strokeStyle = /^(footway|pedestrian|cycleway)$/.test(p.k) ? "#b55e45" : "#b9b5ab";
-    line(p.p); ctx.lineWidth = p.w; ctx.stroke();
+    line(p.p); ctx.lineWidth = buildings ? p.w : p.w * 0.6; ctx.stroke();
   }
 
   // roads: asphalt → white edges → asphalt core (gives clean edge lines at junctions)
@@ -100,10 +101,9 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
       ctx.stroke();
     }
   };
-  strokeAll(COLORS.road, -0.6);
+  // the ground copy stays inside the road meshes, or its blurred edge shows as a dark halo
+  strokeAll(COLORS.road, buildings ? -0.6 : 0.9);
   if (markings) {
-    strokeAll(COLORS.roadEdge, 0.5);
-    strokeAll(COLORS.road, 1.2);
     // dashed centre line on two-way roads
     ctx.strokeStyle = COLORS.roadCentre;
     ctx.lineWidth = 0.35;
@@ -115,6 +115,9 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
     }
     ctx.setLineDash([]);
   }
+
+  // on the ground a car park is one sheet of asphalt, its aisles included (roads.js)
+  if (!buildings) { for (const p of world.parking) fillPoly(p, "#5a5d61"); drips(ctx, world); }
 
   if (ao && !buildings) contactShadows(ctx, world, terrain, cw, ch, k);
 
@@ -144,18 +147,17 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
 // the grey aprons and car parks. Everything is seeded, so the campus looks the same each visit.
 const SOIL = "150,98,66"; // red laterite, dulled by dust
 
-function wear(ctx, world, line, ring) {
-  let seed = 7;
-  const rnd = () => hash(seed++);
-  const soil = (a) => `rgba(${SOIL},${a})`;
-  const blob = (x, z, rx, rz, rot, style) => {
-    ctx.beginPath();
-    ctx.ellipse(x, z, rx, rz, rot, 0, Math.PI * 2);
-    ctx.fillStyle = style;
-    ctx.fill();
-  };
+const blobs = (ctx) => (x, z, rx, rz, rot, style) => {
+  ctx.beginPath();
+  ctx.ellipse(x, z, rx, rz, rot, 0, Math.PI * 2);
+  ctx.fillStyle = style;
+  ctx.fill();
+};
 
-  // oil drips and tyre scuffs in the car parks, roughly where cars stand
+// oil drips and tyre scuffs in the car parks, roughly where cars stand
+function drips(ctx, world) {
+  let seed = 7;
+  const rnd = () => hash(seed++), blob = blobs(ctx);
   for (const p of world.parking) {
     let [ax, az, bx, bz] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const [x, z] of p.p) { ax = Math.min(ax, x); az = Math.min(az, z); bx = Math.max(bx, x); bz = Math.max(bz, z); }
@@ -166,6 +168,12 @@ function wear(ctx, world, line, ring) {
       blob(x, z, 0.4 + rnd() * 0.7, 0.3 + rnd() * 0.4, rnd() * 3, `rgba(25,25,28,${0.12 + rnd() * 0.16})`);
     }
   }
+}
+
+function wear(ctx, world, line, ring) {
+  let seed = 7007;
+  const rnd = () => hash(seed++), blob = blobs(ctx);
+  const soil = (a) => `rgba(${SOIL},${a})`;
 
   // concrete aprons round the buildings (the monsoon drain path), under the contact shadow
   ctx.strokeStyle = "#9d9d98";
