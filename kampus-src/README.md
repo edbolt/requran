@@ -58,7 +58,8 @@ The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md); from Phase 3
 | `src/world/ground.js` | Terrain material: grass, soil or asphalt texture per pixel, picked from the colour of the painted ground (`?groundtex=0` turns it off) |
 | `src/world/skyenv.js` | Sky reflections on every standard material: the sky gradient evaluated along the reflected ray (no cube map), so it follows the day/night cycle. Specular only; diffuse sky light stays with the hemisphere light. `?env=0` turns it off |
 | `src/world/surfaces.js` | CC0 surface textures: loads the KTX2 texture arrays from `public/textures/` and gives shaders `sample()`, `perturb()` (normal maps), `nearFade()` and `rotate()`. `?tex=0` turns every texture off |
-| `src/world/vegetation.js` | Instanced rain trees, palms, conifers and shrubs with wind sway |
+| `src/world/plants.js`, `vegetation.js` | Plant shapes and materials; where trees, beds and grass tufts stand |
+| `src/world/banks.js`, `skyline.js` | Blue railings along the streams; the KL towers on the horizon |
 | `src/world/water*.js`, `gorges.js`, `highways.js` | Lakes + TSL water, bridges, ravines, viaducts and barriers |
 | `src/world/sky.js`, `scenery.js` | Sky, sun and shadows, horizon hills, clouds |
 | `src/player/` | Character, camera rig, keyboard/mouse/touch input |

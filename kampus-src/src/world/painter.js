@@ -32,10 +32,11 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   };
 
-  // base
-  ctx.fillStyle = COLORS.grassOutside;
+  // base. The map keeps its fresh greens: vegetation.js reads the kind of ground from them
+  const G = buildings ? COLORS : COLORS.ground;
+  ctx.fillStyle = G.grassOutside;
   ctx.fillRect(terrain.x0, terrain.z0, W, D);
-  for (const b of world.boundary) fillPoly({ p: b }, COLORS.grass);
+  for (const b of world.boundary) fillPoly({ p: b }, G.grass);
 
   // grass speckle for texture variety
   if (!buildings) {
@@ -43,15 +44,16 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
     for (let i = 0; i < n; i++) {
       const x = terrain.x0 + hash(i * 3 + 1) * W, z = terrain.z0 + hash(i * 3 + 2) * D;
       const v = hash(i * 3 + 3);
-      ctx.fillStyle = v < 0.5 ? "rgba(60,90,40,0.10)" : "rgba(200,220,150,0.10)";
+      ctx.fillStyle = v < 0.5 ? "rgba(48,62,28,0.10)" : "rgba(196,196,128,0.09)";
       const s = 1.5 + v * 4;
       ctx.fillRect(x, z, s, s);
     }
   }
 
-  const greenColor = { forest: COLORS.forest, scrub: COLORS.scrub, park: COLORS.park, grass: COLORS.park, pitch: COLORS.pitch };
+  const greenColor = { forest: G.forest, scrub: G.scrub, park: G.park, grass: G.park, pitch: G.pitch };
   const order = ["forest", "scrub", "grass", "park", "pitch"];
   for (const kind of order) for (const g of world.green) if (g.k === kind) fillPoly(g, greenColor[kind]);
+  if (!buildings) patches(ctx, world, terrain);
   // car parks are asphalt; the map keeps them lighter than the roads
   for (const p of world.parking) fillPoly(p, buildings ? COLORS.parking : "#5a5d61");
 
@@ -67,7 +69,7 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
     ctx.beginPath();
     ctx.rect(g.x0, g.z0, g.x1 - g.x0, g.z1 - g.z0);
     ctx.clip();
-    line(s.p); ctx.lineWidth = g.halfW * 1.9; ctx.strokeStyle = COLORS.forest; ctx.stroke();
+    line(s.p); ctx.lineWidth = g.halfW * 1.9; ctx.strokeStyle = G.forest; ctx.stroke();
     line(s.p); ctx.lineWidth = g.halfW * 0.7; ctx.strokeStyle = "#7c7562"; ctx.stroke();
     ctx.restore();
   }
@@ -153,6 +155,25 @@ const blobs = (ctx) => (x, z, rx, rz, rot, style) => {
   ctx.fillStyle = style;
   ctx.fill();
 };
+
+// Uneven grass (UPGRADE-PLAN.md Phase C): big soft patches, dry yellow-brown or dark and lush.
+// Fewer on the pitches, which are mown and watered.
+function patches(ctx, world, terrain) {
+  let seed = 4101;
+  const rnd = () => hash(seed++), n = Math.round((terrain.width * terrain.depth) / 420);
+  const pitches = world.green.filter((g) => g.k === "pitch");
+  for (let i = 0; i < n; i++) {
+    const x = terrain.x0 + rnd() * terrain.width, z = terrain.z0 + rnd() * terrain.depth, r = 4 + rnd() ** 2 * 20, k = rnd(), a = rnd();
+    const c = k < 0.42 ? "156,138,74" : k < 0.5 ? SOIL : "52,68,30";
+    const peak = (k < 0.5 ? 0.12 + a * 0.24 : 0.1 + a * 0.2) * (pitches.some((g) => pointInPoly(x, z, g)) ? 0.35 : 1);
+    const g = ctx.createRadialGradient(x, z, 0, x, z, r);
+    g.addColorStop(0, `rgba(${c},${peak})`);
+    g.addColorStop(0.55, `rgba(${c},${peak * 0.6})`);
+    g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, z - r, r * 2, r * 2);
+  }
+}
 
 // oil drips and tyre scuffs in the car parks, roughly where cars stand
 function drips(ctx, world) {

@@ -110,7 +110,7 @@ export function buildRoads(world, terrain, { spawn } = {}) {
       return !(g && x > g.x0 && x < g.x1 && z > g.z0 && z < g.z1) && !onRoad.on(x, z, null, 0.3) && !walk.on(x, z, null, 0.2) && !world.water.some((l) => pointInPoly(x, z, l)) &&
         !inside.some(({ r, b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && pointInRing(x, z, r));
     };
-    for (const run of runs(resample(s.p, 2), dry)) ribbon(drains, terrain, run, h, -h, 0.1, w, w > 3 ? [0.2, 0.4, 0.6, 0.8] : [0.5]);
+    for (const run of runs(resample(s.p, 2), dry)) if (run.length > 5) ribbon(drains, terrain, run, h, -h, 0.1, w, w > 3 ? [0.2, 0.4, 0.6, 0.8] : [0.5]);
   }
 
   // car parks: a low concrete kerb round the lot, open where a road or path comes in

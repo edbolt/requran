@@ -13,7 +13,7 @@
 import * as THREE from "three/webgpu";
 import { QUALITY } from "../config.js";
 import { surface, nearFade, noiseTexture } from "./surfaces.js";
-import { texture, uv, positionWorld, smoothstep, max, min, float, mix, int, floor, hash, luminance, select } from "three/tsl";
+import { texture, uv, positionWorld, smoothstep, max, min, float, mix, int, floor, hash, luminance, select, vec3, normalWorldGeometry } from "three/tsl";
 
 const LOW = QUALITY === "low";
 const ON = new URLSearchParams(location.search).get("groundtex") !== "0";
@@ -28,7 +28,7 @@ export function groundMaterial(groundTex) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
   const base = texture(groundTex, uv()).rgb;
   const hi = max(max(base.r, base.g), base.b), lo = min(min(base.r, base.g), base.b);
-  const green = smoothstep(1.2, 1.6, base.g.div(max(max(base.r, base.b), 0.01)));
+  const green = smoothstep(1.04, 1.24, base.g.div(max(max(base.r, base.b), 0.01)));
   const grey = float(1).sub(smoothstep(0.06, 0.14, hi.sub(lo).div(max(hi, 0.01))));
 
   // pick one layer per pixel; the dither (16 cm cells) frays the borders
@@ -42,9 +42,14 @@ export function groundMaterial(groundTex) {
   const lum = pick(G.lum, A.lum, S.lum);
   const k = pick(K.grass, K.asphalt, K.soil);
 
+  // banks: longer, darker grass, and bare laterite showing through where it gets steep
+  const N = texture(noiseTexture(), p.div(88)), steep = float(1).sub(normalWorldGeometry.y);
+  const bank = smoothstep(0.015, 0.09, steep).mul(green);
+  const bare = smoothstep(0.05, 0.16, steep.add(N.a.sub(0.62).mul(0.22))).mul(green).mul(0.6);
+  const paint = mix(base.mul(bank.mul(vec3(0.3, 0.2, 0.3)).oneMinus()), vec3(0.24, 0.115, 0.055), bare);
   const d = luminance(texture(G.color, p.div(TILE)).depth(int(layer)).rgb).div(lum).sub(1).mul(nearFade(6, LOW ? 45 : 70));
   // the repeats are broken up by a soft brightness noise (11 m cells), not a second texture
   // read: that one cost ~0.3 ms a frame on high at 1080p (4% at the open-field spot)
-  m.colorNode = base.mul(d.mul(k).add(1)).mul(texture(noiseTexture(), p.div(88)).b.sub(0.5).mul(0.14).add(1));
+  m.colorNode = paint.mul(d.mul(k).add(1)).mul(N.b.sub(0.5).mul(0.14).add(1));
   return m;
 }

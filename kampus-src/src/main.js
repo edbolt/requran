@@ -17,6 +17,8 @@ import { buildRoads } from "./world/roads.js";
 import { buildLamps } from "./world/lamps.js";
 import { buildStreet } from "./world/street.js";
 import { buildParking } from "./world/parking.js";
+import { buildSkyline } from "./world/skyline.js";
+import { buildBanks } from "./world/banks.js";
 import { buildVegetation } from "./world/vegetation.js";
 import { buildLandmarks } from "./world/landmarks.js";
 import { loadSurfaces } from "./world/surfaces.js";
@@ -103,6 +105,8 @@ async function main() {
   useSkyEnvironment(scene, env.U); // sky reflections on every standard material
   const scenery = buildScenery(terrain);
   scene.add(scenery.group);
+  const skyline = buildSkyline(env.U, terrain.heightAt(970, 0) - 25);
+  if (skyline) scene.add(skyline);
   await surfaces;
   scene.add(terrain.buildMesh(groundTex, groundMaterial(groundTex)));
   const landmarks = buildLandmarks(world, terrain); // before buildings: flags its footprints
@@ -121,8 +125,15 @@ async function main() {
 
   status("Menanam pokok…");
   await frame();
-  const veg = buildVegetation(world, terrain, { ...mapPaint, x0: terrain.x0, z0: terrain.z0 }, landmarks.clear);
+  // no plants where the player starts or at the bus stops
+  const open = [SPAWN, ...world.pois.filter((p) => p.k === "bus_stop").map((p) => ({ x: p.p[0] / WORLD.scale, z: p.p[1] / WORLD.scale }))]
+    .map((o) => (x, z) => Math.hypot(x - o.x * WORLD.scale, z - o.z * WORLD.scale) < 5);
+  const veg = buildVegetation(world, terrain, { ...mapPaint, x0: terrain.x0, z0: terrain.z0 }, [...landmarks.clear, ...open], groundTex);
   scene.add(veg.group);
+  if (DEBUG) console.info("plants", JSON.stringify(veg.stats));
+  const banks = buildBanks(world, terrain);
+  scene.add(banks);
+  if (DEBUG) console.info("banks", banks.userData.stats);
   const col = new Collision(world, terrain, bridges.decks, [...highways.walls, ...ravines.walls], [...veg.trunks, ...landmarks.colliders, ...bldg.userData.colliders]);
   const signs = buildSigns(world, terrain, bldg.userData.roads, col);
   if (signs) scene.add(signs);
@@ -192,6 +203,8 @@ async function main() {
     at: openSpot(world, col, terrain, missions.resolve({ building: "Dewan Tunku Canselor" }), 2.6),
     terrain, scene, score: () => score(), name: save.name,
   });
+  for (const h of khowatir.halaqah) veg.clearAt(h.x, h.z, 4);
+  veg.clearAt(carta.x, carta.z, 4);
   Object.assign(missions.env, { avatar: () => player.avatar, checkpoint: carta, cards: () => khowatir.cards.size, cardTargets: (p) => khowatir.targets(p), mats: khowatir.halaqah });
   // floodlights on the prayer halls so they read at Maghrib and Isyak (high tier; low relies on the glowing glass)
   const flood = [];
@@ -205,7 +218,7 @@ async function main() {
       flood.push(L);
     }
   const persist = () => TRAILER === null && writeSave({ avatar: player.avatar, stars: [...nur.collected], done: [...missions.done], bonus: save.bonus, mute: sound.muted, cards: [...khowatir.cards], shared: [...khowatir.shared], tut: save.tut, name: save.name });
-  if (DEBUG) window.__game = { carta, khowatir, scene, player, camera, rig, world, terrain, bus, bike, car, missions, nur, busLine, traffic, crowd, dn, col, roadGraph, lamps, sound, get ride() { return ride; } };
+  if (DEBUG) window.__game = { veg, carta, khowatir, scene, player, camera, rig, world, terrain, bus, bike, car, missions, nur, busLine, traffic, crowd, dn, col, roadGraph, lamps, sound, get ride() { return ride; } };
 
   // ---------- HUD helpers ----------
   let toastT = 0;
@@ -491,6 +504,7 @@ async function main() {
       env.follow(focus, camera.position);
       scenery.update(dt);
       parking.userData.update?.(camera.position);
+      veg.update(camera);
       lamps.update(dt, focus, dn.night);
       for (const L of flood) { L.visible = dn.night > 0.03; L.intensity = dn.night * 150; }
       for (const v of [bike, bus, car, ...(busLine?.buses.map((b) => b.v) || [])]) v?.setNight(dn.night);
@@ -573,6 +587,7 @@ async function main() {
     env.follow(player.pos, camera.position);
     scenery.update(dt);
     parking.userData.update?.(camera.position);
+    veg.update(camera);
     lamps.update(dt, player.pos, dn.night);
     for (const L of flood) { L.visible = dn.night > 0.03; L.intensity = dn.night * 150; }
     for (const v of [bike, bus, car, ...(busLine?.buses.map((b) => b.v) || [])]) v?.setNight(dn.night);

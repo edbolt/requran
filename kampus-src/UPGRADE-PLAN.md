@@ -76,14 +76,24 @@ Asked for by the user on 24 Dec: fix what looks odd or incorrect. Found with aer
 
 "Before" is Phase B as built, not Phase 2. High was measured before far cars were hidden, so it should be no worse now. Two rounds each. The GPU ran much slower than on 23 Dec (12 ms against 3 ms for the same scene), so compare only within a table.
 
-## Phase C — Landscape · size: large (heaviest) · est. 350–500k tokens
-- [ ] Trees: avenues of big shade trees whose crowns meet over the main roads; more trees on lawns and slopes; bamboo clumps by the lake and streams; royal, areca and fan palms by entrances. Bark texture; leaf cards with cut-out alpha on high only.
-- [ ] Shrubs: hedges, cordyline and ixora beds along every building foot and entrance, and planters (one instanced kit).
-- [ ] Grass: olive tones, worn yellow patches, laterite on banks and path edges, longer and darker on slopes (in `ground.js` and `painter.js`).
-- [ ] Slopes: blue railings along the drains at the foot of banks, and retaining walls where terraces are cut.
-- [ ] Lake: olive-green, still water that reflects the trees, grass down to a low concrete lip.
-- [ ] A KL skyline on the horizon to the east and north: generic tower silhouettes, with one Merdeka 118-like spire, fading in the haze.
-- **Perf notes:** the biggest risk of the whole plan. Every tree and shrub must be instanced per tile. Far trees become impostors (flat billboards) beyond about 150 m. Leaf cards (overdraw) are high only. The low tier gets half the density. The terrain already draws last, so the extra trees hide ground pixels and may win some time back.
+## Phase C — Landscape · ✅ built 2026-12-25, waiting for review
+- [x] Trees (`plants.js`, `vegetation.js`): rain trees, tall forked trees, forest trees, bamboo, coconut, royal and areca palms. Avenues along the campus roads, rows along longer paths, groups on the lawns, closed forest on the hills. Leaf cards near the camera on high only. Bark is a noise pattern, not a CC0 texture.
+- [x] Shrubs: hedge, ixora, cordyline or bush beds along the campus buildings, with gaps for doors. No planters.
+- [x] Grass: olive tones, dry and dark patches, darker grass and laterite on banks; grass tufts near the camera on high.
+- [x] Blue railings along the streams (`banks.js`). **Retaining walls are not built:** a wall set on today's terrain stands free of the bank, so the terrain would have to be cut first.
+- [x] Lake: a dark treeline in the reflection (painted in the shader, not a true mirror).
+- [x] KL skyline (`skyline.js`) at the real bearings, drawn behind everything in one call. Hills to the east and north-east lowered; all hills now wooded, not faceted.
+- **Switches:** `?leaves=0`, `?tufts=0`, `?beds=0`, `?banks=0`, `?skyline=0`.
+- **Plants:** about 17,000 trees and 5,400 shrubs on high; about 7,000 and 3,200 on low.
+
+| Against B2 (1080p, 2 rounds) | FPS | GPU ms |
+|---|---|---|
+| high, 6 spots | 74.4 → 74.7 (level) | 12.54 → 12.45 |
+| low, 3 spots | 115.4 → 121.8 (+6%, about the size of the noise) | 8.00 → 7.76 |
+
+The first version cost 16% FPS on high. It became level by drawing each kind of plant in one call for the whole map (the list is refilled when the tiles in view change) and using a plain matte material. In three 0.187, partial instance uploads (`addUpdateRange`) showed wrong plants on WebGPU, so whole lists are uploaded.
+
+Checked: no plant on a road, path, in a building or in water, and none in the study circles; start point clear; WebGL2, night, driving-height views and the build are fine. Not tested: a real phone, playing through the missions. After the bench, a clear zone at the start point and bus stops and a new shape for one tower were added.
 
 ## Phase D — Vehicles · size: medium · est. 200–300k tokens
 - [ ] Traffic cars: rounded panels (chamfered side profile, tumblehome), wheel arches with dark liners, tyres with sidewalls and five-spoke rims, window frames and pillars, door lines and handles drawn in the shader, wing mirrors.
@@ -121,5 +131,6 @@ Takes in TEXTURE-PLAN Phase 6.
 | Date | Phase | Note |
 |---|---|---|
 | 2026-12-23 | A | Study Part 2 (landscape, surfaces, light, people, game against reality); plan written |
-| 2026-12-23 | B | Buildings: weathering by age, window styles, roof kit, gold domes, sky drawn last. With Phase 3: high −0.8% FPS / +15% GPU, low −3.5% FPS / +9% GPU against Phase 2. Not committed, waiting for review |
-| 2026-12-24 | B2 | Infrastructure: level roads, props off roads, viaduct merges, lake, drains, car parks, crossings. High −1% FPS / +8% GPU, low level. Not committed, waiting for review |
+| 2026-12-23 | B | Buildings: weathering by age, window styles, roof kit, gold domes, sky drawn last. With Phase 3: high −0.8% FPS / +15% GPU, low −3.5% FPS / +9% GPU against Phase 2. Committed 2026-12-24 |
+| 2026-12-24 | B2 | Infrastructure: level roads, props off roads, viaduct merges, lake, drains, car parks, crossings. High −1% FPS / +8% GPU, low level. Committed 2026-12-24 |
+| 2026-12-25 | C | Landscape: trees, beds, grass, railings, skyline. Level on high and low. Not committed, waiting for review |

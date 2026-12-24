@@ -1,7 +1,7 @@
 // Lake water (TSL): slow soft ripples as a normal perturbation, and a Fresnel blend from
 // olive green (looking down) to pale sky (grazing angles).
 import * as THREE from "three/webgpu";
-import { positionWorld, cameraPosition, time, texture, vec2, vec3, normalize, dot, pow, max, mix, float, color, transformNormalToView, saturate, uniform } from "three/tsl";
+import { positionWorld, cameraPosition, time, texture, vec2, vec3, normalize, dot, pow, max, mix, float, color, transformNormalToView, saturate, uniform, smoothstep } from "three/tsl";
 import { noiseTexture } from "./surfaces.js";
 
 // colour reflected at grazing angles; daynight follows the sky horizon with it
@@ -22,10 +22,14 @@ export function waterMaterial() {
 
   const view = normalize(cameraPosition.sub(positionWorld));
   const fres = pow(float(1).sub(saturate(dot(nW, view))), float(4));
+  // the trees round the shore, mirrored: rays that leave the water low meet a dark treeline
+  const away = normalize(positionWorld.sub(cameraPosition)), low = away.y.negate();
+  const crest = texture(N, vec2(away.x.div(away.z.abs().add(0.35)).mul(0.6), float(0.3))).g.mul(0.12).add(0.05).add(s.x.mul(0.5));
+  const trees = smoothstep(crest, crest.add(0.05), low).oneMinus().mul(0.72);
   const deep = color(0x365334), silt = color(0x47663a), sky = WATER_SKY;
 
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.06, metalness: 0.0, transparent: true });
-  m.colorNode = mix(mix(deep, silt, saturate(a.x.mul(0.5).add(0.5))), sky.mul(vec3(0.7, 0.86, 0.84)), fres.mul(0.7));
+  m.colorNode = mix(mix(deep, silt, saturate(a.x.mul(0.5).add(0.5))), mix(sky.mul(vec3(0.7, 0.86, 0.84)), color(0x2c3d22).mul(sky.g.add(0.15)), trees), fres.mul(0.7));
   m.normalNode = transformNormalToView(nW);
   m.opacityNode = max(float(0.93), fres);
   m.envNode = vec3(0); // the Fresnel sky blend above is its reflection; skip skyenv.js
