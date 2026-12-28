@@ -20,7 +20,7 @@ npm run data:osm   # OpenStreetMap → public/data/campus.json (add --cached to 
 npm run data:dem   # Copernicus GLO-30 → public/data/terrain.json
 node tools/fetch-barriers.mjs   # OSM gates, boom barriers, guardhouses → public/data/barriers.json (--cached too)
 npm run data:tex   # CC0 textures in tools/textures/sources.mjs → public/textures/ (KTX2 arrays, surfaces.json, CREDITS.md) + public/basis/
-node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only) → public/models/bezza.glb (25k tris, trim materials by region, Wheel_FL/FR/RL/RR on their axles, Meshopt)
+node tools/build-bezza.mjs      # reference/car raw Bezza (708k tris, local only) → public/models/bezza.glb (25k tris, painted by src/player/bezzaskin.js, Wheel_FL/FR/RL/RR on their axles, Meshopt)
 ```
 
 - The campus outline comes from OSM relation 4046604 ("Universiti Malaya"). The origin and bounding box are in `tools/geo-origin.mjs`.
@@ -52,6 +52,8 @@ The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md); from Phase 3
 | `src/world/signs.js` | Faculty name plinths with flagpoles and navy department boards, using the real names from OSM (one canvas atlas) |
 | `src/world/street.js` | Zebra crossings (yellow and white) with rumble bars where footways cross roads, boom gates, guardhouses and gate pillars from `data/barriers.json`, the main "UNIVERSITI MALAYA" arch, state-flag banners on the lamp posts of named roads |
 | `src/world/parking.js` | Car-park bay lines and parked cars, along the mapped aisles |
+| `src/world/bikes.js`, `src/game/bikemodel.js` | Rows of parked motorcycles (`?bikes=0` hides them); the motorcycle shape, also used by the player's bike |
+| `src/game/carshape.js`, `caratlas.js`, `busmodel.js` | Vehicle bodies (loft, wheels), the drawn atlas of windows, lamps and door lines, and the two UM buses |
 | `src/world/roadgrid.js` | The shared "is this point on a road" test, used before placing anything near roads |
 | `src/world/landmarks.js` | Procedural landmarks keyed by OSM name (DTC, Perpustakaan Utama, Masjid Ar-Rahman) |
 | `src/world/concrete.js` | Board-marked concrete on the DTC: surface "concrete" over the vertex colours, panel joints and rain streaks in the shader (`?dtctex=0` turns it off) |
@@ -71,7 +73,8 @@ The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md); from Phase 3
 | `src/game/busplan.js`, `buses.js` | Bus line over the OSM bus stops (snapped, merged, ordered by driving distance), shelters, boarding |
 | `src/player/bezza.js`, `src/game/carmodels.js` | Low-poly car kit shared by the traffic, and the silver Bezza VQC 3375: 5% of cars joining the traffic (one at a time, `?bezza=1` forces it), and one parked at the Faculty of Engineering that the player can drive (F). Up close the Bezza is `public/models/bezza.glb` (25k tris, Meshopt, 8 trim materials merged at load into one sky-reflecting physical material, 7 draw calls, wheels spin and steer); past 40 m, or if the file fails, it is the low-poly kit car |
 | `src/game/traffic.js` | Instanced cars in local shapes (small and tall hatchbacks, a three-box sedan, an MPV, a white van; no badges): left lane, bends, queueing, honking at the player, overtaking parked things |
-| `src/game/crowd.js` | Instanced students on footpaths and road verges: chat groups, bus-stop waiters, greetings, dodging |
+| `src/game/people.js`, `src/game/peoplemodel.js` | The students' bodies, clothes and poses, animated in the vertex shader; also the sister avatar and mission friends |
+| `src/game/crowd.js` | Students on footpaths and road verges: chat groups, bus-stop waiters, greetings, dodging |
 | `src/world/sky.js`, `daynight.js` | TSL sky (sun, moon, stars), game clock, real KL sun path, palettes, prayer times |
 | `src/world/lamps.js` | Street lamps, light pools on the ground, a few real lights near the camera (high tier) |
 | `src/audio/sound.js` | Everything you hear, synthesised with Web Audio (no audio files) |

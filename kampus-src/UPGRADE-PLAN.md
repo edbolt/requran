@@ -76,7 +76,7 @@ Asked for by the user on 24 Dec: fix what looks odd or incorrect. Found with aer
 
 "Before" is Phase B as built, not Phase 2. High was measured before far cars were hidden, so it should be no worse now. Two rounds each. The GPU ran much slower than on 23 Dec (12 ms against 3 ms for the same scene), so compare only within a table.
 
-## Phase C — Landscape · ✅ built 2026-12-25, waiting for review
+## Phase C — Landscape · ✅ done, committed 2026-12-25
 - [x] Trees (`plants.js`, `vegetation.js`): rain trees, tall forked trees, forest trees, bamboo, coconut, royal and areca palms. Avenues along the campus roads, rows along longer paths, groups on the lawns, closed forest on the hills. Leaf cards near the camera on high only. Bark is a noise pattern, not a CC0 texture.
 - [x] Shrubs: hedge, ixora, cordyline or bush beds along the campus buildings, with gaps for doors. No planters.
 - [x] Grass: olive tones, dry and dark patches, darker grass and laterite on banks; grass tufts near the camera on high.
@@ -95,22 +95,30 @@ The first version cost 16% FPS on high. It became level by drawing each kind of 
 
 Checked: no plant on a road, path, in a building or in water, and none in the study circles; start point clear; WebGL2, night, driving-height views and the build are fine. Not tested: a real phone, playing through the missions. After the bench, a clear zone at the start point and bus stops and a new shape for one tower were added.
 
-## Phase D — Vehicles · size: medium · est. 200–300k tokens
-- [ ] Traffic cars: rounded panels (chamfered side profile, tumblehome), wheel arches with dark liners, tyres with sidewalls and five-spoke rims, window frames and pillars, door lines and handles drawn in the shader, wing mirrors.
-- [ ] Paint: clear-coat shine (sky reflections, already in place), road dust on the lower body, a lighter dusty tint on parked cars.
-- [ ] UM bus: rounded roof edges, window pillars, wheel arches and doors; grime on the livery; better rims. The e-bus too.
-- [ ] Motorbikes: parked in rows outside the blocks, instanced.
-- [ ] A soft contact shadow under every car and bus, so they sit on the road on the low tier too.
-- **Perf notes:** traffic stays one instanced mesh per car type, so the only extra cost is triangles (about 1.5k to 3k per car). The bus is a single mesh.
+## Phase D — Vehicles · ✅ done, committed 2026-12-28
+- [x] Cars (`carshape.js`, `caratlas.js`, `carmodels.js`): bodies are lofted from cross-sections, with real wheel arches. Windows, pillars, lamps, grilles, door lines, handles and plates are drawn on one shared canvas atlas in real proportions. A small SUV joins the fleet, so there are 6 types plus the Bezza stand-in. Rims turn in the shader.
+- [x] Paint: smoother paint, dark reflective glass, dust along the sills, a dusty tint that varies between parked cars.
+- [x] Buses (`busmodel.js`): both liveries redrawn from the photos, with rounded corners, arches, two doors, seats, route card, destination board and cabin light at night.
+- [x] Motorbikes (`bikemodel.js`, `world/bikes.js`): an underbone shape for the player's bike and parked rows, in car-park bays beside buildings and on concrete stands by the blocks. `?bikes=0` turns the rows off.
+- [x] Contact shadow under every vehicle, both tiers.
+- [x] Fix: vehicles stood 10 cm inside the drawn road surface; they now stand on it (`roadLift` in `roadgrid.js`).
+- **Triangles:** car about 1,900 near and 650 far (400 before); bike 3,200 and 1,300. Parked cars and bikes are instanced round the camera, near and far lists.
+- **Bench against Phase C** (2 rounds, FPS / GPU ms): high, 4 spots, 70.3 → 70.3 / 12.99 → 13.17; low, 2 spots, 94.8 → 98.2 / 8.57 → 8.46. Level on both.
+- **Left out:** the double-decker, the box lorry, and front wheels that steer on traffic cars. Paint has no separate clear-coat layer.
+- [x] **The Bezza VQC 3375** (2026-12-28, at the user's request): same model, but its lamps, grille, glass and shut lines are now drawn crisply (`player/bezzaskin.js`, traced from the raw model) instead of being coloured per triangle, which left ragged edges. The rear plate moved from the bumper to its recess in the boot. Still 25k triangles and 5 draws; the file is 149 KB (162 before). Its cost was not benched on its own.
 
-## Phase E — NPCs (students) · size: large · est. 300–450k tokens
-- [ ] New sculpted low-poly bodies, about 800–1200 triangles each: shoulders, waist, collars, sleeves, hands, shoes and a simple face.
-  - Brothers: T-shirt, polo or shirt; jeans or slacks; a baju Melayu and kopiah variant; a backpack or sling bag.
-  - Sisters: baju kurung (plain or patterned); a blouse with a long skirt; a tudung bawal that drapes in a point over the chest; a tote or backpack.
-- [ ] GPU animation: every part is in one mesh per body type. The walk, greeting wave, hand on the chest, chatting and the step-back are computed in the vertex shader from a few numbers per person, with knees and elbows that bend.
-- [ ] Shading: cloth roughness, soft skin, a faint rim light so people stand out, and a blob shadow at the feet on both tiers (only the high tier casts real shadows).
-- [ ] The same body replaces the plain capsule body used by the sister avatar and by friends in missions.
-- **Perf notes:** this phase should make the game **faster**. Today it is 10 instanced parts, so 20 draw calls with shadows, and 10 matrices per person computed on the CPU every frame. After: 2 meshes, 4 draw calls, and one matrix plus 8 numbers per person. Triangles rise from about 20k to about 40k for 36 people, which is small.
+## Phase E — NPCs (students) · ✅ done, committed 2026-12-28
+- [x] Sculpted bodies (`game/peoplemodel.js`), one mesh per sex holding every garment, switched per person.
+  - Brothers: T-shirt (some striped), polo, plain or checked shirt; baju Melayu with sampin; kopiah; two hair styles; backpack or sling bag.
+  - Sisters: baju kurung (plain, flowers, small motif) or blouse with a long skirt; tudung bawal or a longer round one; backpack or tote. Some wear glasses.
+- [x] Animation in the vertex shader (`game/people.js`): walk and run with bending knees and elbows, skirts that follow the legs, talking, looking at a phone, greeting, hand on the chest, riding, sitting (cross-legged or kneeling). A person is 32 numbers.
+- [x] Shading: matte cloth, baked shade in the folds, a faint sky rim, a soft shadow at the feet on both tiers.
+- [x] The same body is used by the sister avatar, mission friends and the study circles.
+- [x] Fix: feet no longer sink into drawn roads and paths (`footLift`).
+- [x] Fix: chat groups formed on roads at junctions (about 1 in 5 samples); now none in 1,773 samples.
+- **Triangles:** about 3,200 per person, all garments included (the plan said 800–1,200); unworn garments shrink to nothing.
+- **Bench against Phase D** (2 rounds, 3 spots, FPS / GPU ms): high 74.1 → 75.3 / 12.63 → 12.70; low 111.1 → 112.8 / 8.21 → 7.91. Level on both, not faster as the plan hoped.
+- **Left out:** lanyards, sandals, jubah. Raised arms can pass through a tudung. Not tested: a real phone, playing through the missions.
 
 ## Phase F — Light, haze and the final check · size: medium · est. 200–300k tokens
 Takes in TEXTURE-PLAN Phase 6.
@@ -133,4 +141,7 @@ Takes in TEXTURE-PLAN Phase 6.
 | 2026-12-23 | A | Study Part 2 (landscape, surfaces, light, people, game against reality); plan written |
 | 2026-12-23 | B | Buildings: weathering by age, window styles, roof kit, gold domes, sky drawn last. With Phase 3: high −0.8% FPS / +15% GPU, low −3.5% FPS / +9% GPU against Phase 2. Committed 2026-12-24 |
 | 2026-12-24 | B2 | Infrastructure: level roads, props off roads, viaduct merges, lake, drains, car parks, crossings. High −1% FPS / +8% GPU, low level. Committed 2026-12-24 |
-| 2026-12-25 | C | Landscape: trees, beds, grass, railings, skyline. Level on high and low. Not committed, waiting for review |
+| 2026-12-25 | C | Landscape: trees, beds, grass, railings, skyline. Level on high and low. Committed 2026-12-25 |
+| 2026-12-25 | D | Vehicles: lofted cars with an atlas, buses, motorbike rows, contact shadows. Level on high and low. Committed 2026-12-28 |
+| 2026-12-28 | D | Bezza VQC 3375: drawn paintwork, plate in its recess. Committed 2026-12-28 |
+| 2026-12-28 | E | Students: sculpted bodies, clothes, shader animation, seated poses. Level on high and low. Committed 2026-12-28 |
