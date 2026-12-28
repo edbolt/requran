@@ -1,6 +1,7 @@
 // Backdrop: a skirt that continues the terrain to the horizon, a ring of soft
 // low-poly hills (KL is ringed by hills) and drifting low-poly clouds.
 import * as THREE from "three/webgpu";
+import { CLOUDS } from "./sky.js";
 import { Q } from "../config.js";
 import { hash } from "./geo.js";
 import { CITY } from "./skyline.js";
@@ -79,7 +80,7 @@ export function buildScenery(terrain) {
   // --- clouds: puffs of flattened icosahedrons, no fog so they stay white
   const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4ece0, emissiveIntensity: 0.55, roughness: 1, flatShading: true, fog: false });
   const clouds = new THREE.Group();
-  for (let k = 0; k < 22; k++) {
+  for (let k = 0; k < (CLOUDS ? 0 : 22); k++) { // the sky dome draws its own (sky.js)
     const c = new THREE.Group();
     const puffs = 3 + Math.floor(hash(k + 70) * 4);
     for (let p = 0; p < puffs; p++) {
@@ -96,7 +97,7 @@ export function buildScenery(terrain) {
   group.add(clouds);
   return {
     group,
-    cloudMat,
+    cloudMat: CLOUDS ? null : cloudMat,
     update(dt) {
       for (const c of clouds.children) {
         c.position.x += dt * 3;

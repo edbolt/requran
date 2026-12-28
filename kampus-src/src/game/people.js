@@ -12,7 +12,7 @@ const ATTR = ["pA", "pLeg", "pArmL", "pArmR", "pTrunk", "pCol", "pCol2", "pLook"
 // pA: x, y, z, yaw · pLeg: hip L, hip R, knee L, knee R (forward = negative hip, bent = positive knee)
 // pArm: pitch (forward = negative), roll outwards, elbow (bent = negative), twist inwards
 // pTrunk: lean, turn, head turn, head nod · pCol: skin, top, bottom, head · pCol2: bag, shoe, accent, garments
-// pLook: pattern + 10 × face, size, knees apart, shin twist
+// pLook: pattern + 10 × face, size + 2 × lamp light (0…20), knees apart, shin twist
 
 // ---------- looks ----------
 const TOPS = [0xc99632, 0x35608f, 0xe9e5da, 0x2f7f7a, 0x8d3535, 0x5b4680, 0x47703a, 0x2e333a, 0xb8733a, 0x86a9c4, 0xd9cab0, 0x1f2f4a, 0x7c8a94];
@@ -62,10 +62,10 @@ export const LOOKS = {
   perempuan: { female: true, skin: 0xc08a68, size: 1.03, top: 0x2f7f7a, bottom: 0x2f7f7a, head: 0xc78c9c, bag: 0x3f444a, shoe: 0x55504a, accent: 0xe8dcc0, wear: bits(WEAR.kurung, WEAR.bawal, WEAR.backpack), pattern: 1 },
 };
 
-function writeLook(d, o, L) {
+function writeLook(d, o, L, lamp) {
   d[o + 20] = L.skin; d[o + 21] = L.top; d[o + 22] = L.bottom; d[o + 23] = L.head;
   d[o + 24] = L.bag; d[o + 25] = L.shoe; d[o + 26] = L.accent; d[o + 27] = L.wear + 1; // bit 0 is always on
-  d[o + 28] = L.pattern; d[o + 29] = L.size;
+  d[o + 28] = L.pattern; d[o + 29] = L.size + 2 * Math.round((lamp || 0) * 20);
 }
 
 // ---------- poses ----------
@@ -168,7 +168,7 @@ function material(sex) {
     // garments that are not worn shrink to nothing
     const worn = step(0.5, mod(floor(A.pCol2.w.div(pow(2, sk2.y)).add(0.001)), 2));
     nor.assign(ry(n, A.pA.w));
-    return ry(p.mul(A.pLook.y).mul(worn), A.pA.w).add(A.pA.xyz);
+    return ry(p.mul(mod(A.pLook.y, 2)).mul(worn), A.pA.w).add(A.pA.xyz);
   })();
   m.normalNode = transformNormalToView(nor).normalize();
 
@@ -218,7 +218,9 @@ function material(sex) {
   m.roughnessNode = is(slot, 0).mul(-0.3).add(is(slot, 5).mul(-0.3)).add(0.88);
   // a faint sky rim, so people stand out from trees and walls
   const rim = pow(float(1).sub(clamp(normalView.dot(positionView.negate().normalize()), 0, 1)), 3);
-  m.emissiveNode = col.mul(0.6).add(0.08).mul(rim).mul(0.22).mul(float(1).sub(NIGHT.mul(0.9)));
+  m.emissiveNode = col.mul(0.6).add(0.08).mul(rim).mul(0.22).mul(float(1).sub(NIGHT.mul(0.9)))
+    // under a street lamp, from above (low tier)
+    .add(col.mul(vec3(1.0, 0.72, 0.4)).mul(varying(floor(A.pLook.y.div(2)).div(20))).mul(nor.y.mul(0.5).add(0.6)).mul(NIGHT).mul(0.7));
   return (mats[sex] = m);
 }
 
@@ -261,10 +263,10 @@ export class People {
     this.mat = new THREE.Matrix4();
   }
   begin() { this.sets.m.n = this.sets.f.n = this.k = 0; }
-  put(look, x, y, z, yaw, pose) {
+  put(look, x, y, z, yaw, pose, lamp = 0) {
     const s = this.sets[look.female ? "f" : "m"], o = s.n++ * STRIDE, d = s.d;
     pose.female = look.female;
-    writeLook(d, o, look);
+    writeLook(d, o, look, lamp);
     d[o] = x; d[o + 1] = y - writePose(d, o, pose) * look.size; d[o + 2] = z; d[o + 3] = yaw;
     this.blob.setMatrixAt(this.k++, this.mat.makeTranslation(x, y + 0.03, z));
   }

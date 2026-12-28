@@ -217,7 +217,7 @@ export class Crowd {
       a.phase = p.phase; a.swing = p.swing || 0; a.t = this.time; a.seed = p.uid * 1.37;
       // people waiting alone may look at their phone
       a.mode = p.state === "greet" || p.state === "modest" ? p.state : a.swing > 0.25 ? "" : p.talk ? "talk" : p.state === "wait" && p.uid % 3 === 0 ? "phone" : "";
-      P.put(p.look, p.x, p.y + p.lift, p.z, p.yaw, a);
+      P.put(p.look, p.x, p.y + p.lift, p.z, p.yaw, a, this.lamp ? this.lamp(p.x, p.z) : 0);
     }
     P.end();
   }

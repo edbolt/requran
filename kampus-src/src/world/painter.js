@@ -10,7 +10,9 @@ export function paintGround(world, terrain, size, { buildings = false, markings 
   const canvas = document.createElement("canvas");
   canvas.width = cw;
   canvas.height = ch;
-  const ctx = canvas.getContext("2d");
+  // the map is read back to place the plants: drawn without the graphics card its edges are the
+  // same on every load and device, otherwise one different pixel moves every tree after it
+  const ctx = canvas.getContext("2d", { willReadFrequently: buildings });
   const k = cw / W; // px per game metre
   ctx.setTransform(k, 0, 0, k, -terrain.x0 * k, -terrain.z0 * k);
 

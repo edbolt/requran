@@ -8,7 +8,7 @@
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { attribute, float, vec2, vec3, select, texture, positionGeometry, reflect, normalize, positionWorld, cameraPosition, normalWorld, mix, pow, max, clamp, smoothstep, step, length } from "three/tsl";
+import { attribute, float, vec2, vec3, select, texture, positionGeometry, reflect, normalize, positionWorld, cameraPosition, normalWorld, mix, pow, max, clamp, smoothstep, step, length, dot } from "three/tsl";
 import { carType, carMaterial, paintedCar, contactMaterial, contactPlane } from "../game/carmodels.js";
 import { NIGHT } from "../world/sky.js";
 import { bezzaTextures, VIEWS } from "./bezzaskin.js";
@@ -93,7 +93,9 @@ function bodyLook() {
   const glass = mirror.mul(step(attribute("normal", "vec3").z, -0.8));
   // underside and wheel wells
   const well = (z, y) => step(length(p.yz.sub(vec2(y, z))), 0.346).max(step(p.z.sub(z).abs(), 0.43).mul(step(p.y, 0.7)).mul(step(ax, 0.67)));
-  const under = step(n.y, -0.6).mul(step(p.y, 0.5)).max(well(1.2, 0.32)).max(well(-1.115, 0.295));
+  // … and whatever else near a wheel faces it: the arch lining out to the edge of the wing
+  const lining = (z, y) => { const c = vec2(y, z).sub(p.yz), r = length(c); return step(r, 0.52).mul(step(0.3, dot(n.yz, c.div(r.max(0.01))))).mul(step(p.y, 0.78)); };
+  const under = step(n.y, -0.6).mul(step(p.y, 0.5)).max(well(1.2, 0.32)).max(well(-1.115, 0.295)).max(lining(1.2, 0.32)).max(lining(-1.115, 0.295));
   const plain = mirror.max(under);
   return {
     col: mix(col.rgb, mix(vec3(0.004), vec3(0.05, 0.06, 0.07), glass), plain),

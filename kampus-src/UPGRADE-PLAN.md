@@ -120,13 +120,26 @@ Checked: no plant on a road, path, in a building or in water, and none in the st
 - **Bench against Phase D** (2 rounds, 3 spots, FPS / GPU ms): high 74.1 → 75.3 / 12.63 → 12.70; low 111.1 → 112.8 / 8.21 → 7.91. Level on both, not faster as the plan hoped.
 - **Left out:** lanyards, sandals, jubah. Raised arms can pass through a tudung. Not tested: a real phone, playing through the missions.
 
-## Phase F — Light, haze and the final check · size: medium · est. 200–300k tokens
-Takes in TEXTURE-PLAN Phase 6.
-- [ ] KL haze: distance fog that is more blue-grey, slightly lower saturation, softer midday shadows, an overcast afternoon option.
-- [ ] A warm colour grade (a lookup table), with a bloom test held against the budget.
-- [ ] Night: the new windows lit, car and bus lights on the new bodies, NPCs under the lamps.
-- [ ] A full bench of every phase together on both tiers, a check on a real phone, then the build into `kampus/`.
-- **Perf notes:** post effects cost fill rate, which is this PC's main GPU cost (see the 2026-12-11 retro test and the dropped GTAO). Measure the bare post pipeline before adding anything.
+## Phase F — Light, haze and the final check · committed 2026-12-28
+- [x] KL haze (`sky.js`, `?haze=0`): thin near by, blue-grey beyond about a kilometre, warmer towards a low sun on high. The sky's horizon band takes the same colour.
+- [x] Sky: soft drifting clouds drawn in the sky shader (`?clouds=0` brings the low-poly ones back). Every second game day clouds over between about 13:00 and 19:00 (`?overcast=1` always, `?overcast=0` never); the first day stays fair.
+- [x] Light (`daynight.js`): softer midday, brighter mornings, dusk and nights, so people and trees no longer go black.
+- [x] Colour grade (`grade.js`, `?grade=0`): slightly less colour, warm lights, cool shadows, vignette on high. A formula inside the existing tone-mapping step, not a lookup table or an extra pass.
+- [x] Bloom tested and dropped: −16% FPS (61.5 → 51.5) for almost no visible change next to the new glow sprites on the lamp heads.
+- [x] Night: lamp glow; on low, students near a lamp are lit by it (high has real lights). Windows, car and bus lights checked.
+- [x] Fix: trees could stand in different places from one load to the next, because the painted map was read back from the graphics card. It is now drawn without it (`painter.js`).
+- [x] The build into `kampus/` (2026-12-28, not pushed).
+- [ ] A check on a real phone.
+- **Left out:** rain, storm mode and wet roads (from TEXTURE-PLAN Phase 6).
+
+| 3 spots, 2 rounds, FPS · GPU ms | before the upgrade (Phase 2) | Phase E | Phase F |
+|---|---|---|---|
+| High | 89.1 · 10.21 | 77.9 · 12.58 | 78.0 · 12.57 |
+| Low | 108.1 · 8.30 | 104.1 · 8.36 | 103.2 · 8.39 |
+
+- Phase F is level with Phase E. The whole upgrade (Phase 3 to F) costs −12% FPS / +23% GPU on high and −5% / +1% on low.
+- On low, haze, clouds and grade together cost about 6% FPS against the same build with them off, over the 3% rule. Alone, haze is about 0% and clouds and grade about 3% each (measured before a last trim).
+- The first spot of a bench run holds a stall of 2–3 s that normal play does not have, so these runs start with a throwaway spot.
 
 ---
 
@@ -145,3 +158,4 @@ Takes in TEXTURE-PLAN Phase 6.
 | 2026-12-25 | D | Vehicles: lofted cars with an atlas, buses, motorbike rows, contact shadows. Level on high and low. Committed 2026-12-28 |
 | 2026-12-28 | D | Bezza VQC 3375: drawn paintwork, plate in its recess. Committed 2026-12-28 |
 | 2026-12-28 | E | Students: sculpted bodies, clothes, shader animation, seated poses. Level on high and low. Committed 2026-12-28 |
+| 2026-12-28 | F | Haze, drawn sky with overcast afternoons, brighter palette, colour grade, lamp glow. Level with E on both tiers. Committed 2026-12-28 |

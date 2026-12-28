@@ -41,6 +41,7 @@ import { Missions, MISSIONS } from "./game/missions.js";
 import { planBusLine } from "./game/busplan.js";
 import { BusLine } from "./game/buses.js";
 import { Traffic } from "./game/traffic.js";
+import { useGrade } from "./world/grade.js";
 import { Crowd } from "./game/crowd.js";
 import { Sound } from "./audio/sound.js";
 import { loadSave, writeSave } from "./game/save.js";
@@ -71,7 +72,7 @@ async function main() {
   const backend = renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2";
   renderer.setPixelRatio(Q.pixelRatio);
   renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  useGrade(renderer); // tone mapping + colour grade
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = Q.shadows > 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -170,6 +171,7 @@ async function main() {
   scene.add(trafficBezza);
   traffic.addSpecial(trafficBezza, BEZZA.len, (d) => rollBezza(trafficBezza, d));
   const crowd = new Crowd(world, col, scene, busLine);
+  if (QUALITY === "low") crowd.lamp = (x, z) => (dn.night > 0.05 && lamps.lightAt ? lamps.lightAt(x, z) : 0); // high has real lamp lights
   const dn = new DayNight(env, { clouds: scenery.cloudMat, renderer });
   const sound = new Sound();
 

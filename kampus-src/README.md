@@ -75,7 +75,8 @@ The plan for CC0 textures is in [TEXTURE-PLAN.md](TEXTURE-PLAN.md); from Phase 3
 | `src/game/traffic.js` | Instanced cars in local shapes (small and tall hatchbacks, a three-box sedan, an MPV, a white van; no badges): left lane, bends, queueing, honking at the player, overtaking parked things |
 | `src/game/people.js`, `src/game/peoplemodel.js` | The students' bodies, clothes and poses, animated in the vertex shader; also the sister avatar and mission friends |
 | `src/game/crowd.js` | Students on footpaths and road verges: chat groups, bus-stop waiters, greetings, dodging |
-| `src/world/sky.js`, `daynight.js` | TSL sky (sun, moon, stars), game clock, real KL sun path, palettes, prayer times |
+| `src/world/sky.js`, `daynight.js` | TSL sky (sun, moon, stars, drifting clouds), KL haze, game clock, real KL sun path, palettes, overcast afternoons on every second day, prayer times. `?haze=0`, `?clouds=0`, `?overcast=0\|1` |
+| `src/world/grade.js` | Colour grade inside the tone-mapping step, no extra pass. `?grade=0` turns it off |
 | `src/world/lamps.js` | Street lamps, light pools on the ground, a few real lights near the camera (high tier) |
 | `src/audio/sound.js` | Everything you hear, synthesised with Web Audio (no audio files) |
 
