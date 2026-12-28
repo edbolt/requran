@@ -9,7 +9,7 @@ import * as THREE from "three/webgpu";
 import { attribute, positionWorld, cameraPosition, floor, fract, step, mix, color, float, smoothstep, hash, distance, vec2, vec3, max, min, abs, normalWorld, select } from "three/tsl";
 import { COLORS, QUALITY } from "../config.js";
 import { pointInRing, pointInPoly, bbox } from "./geo.js";
-import { RoadGrid, groundRoads } from "./roadgrid.js";
+import { RoadGrid, groundRoads, ROAD_LIFT } from "./roadgrid.js";
 import { surface, sample, contrast, perturb, nearFade, rotate } from "./surfaces.js";
 
 const LOW = QUALITY === "low";
@@ -53,7 +53,7 @@ export function buildRoads(world, terrain, { spawn } = {}) {
     const lanes = r.o ? Math.max(1, Math.round(r.w / 3.3)) : 2 * Math.max(1, Math.round(r.w / 6.6));
     // the inner cuts follow the ground between the edges, so no hump shows through the road
     const cuts = r.w > 5 ? [0.25, 0.5, 0.75] : [0.5];
-    for (const run of narrow ? runs(pts, (p) => !inLot(p)) : [pts]) ribbon(asphalt, terrain, run, r.w / 2, -r.w / 2, 0.1, r.w / lanes, cuts);
+    for (const run of narrow ? runs(pts, (p) => !inLot(p)) : [pts]) ribbon(asphalt, terrain, run, r.w / 2, -r.w / 2, ROAD_LIFT, r.w / lanes, cuts);
     if (narrow) continue;
     // edge lines (continuous) and centre dashes, cut around junctions
     const hw = r.w / 2;

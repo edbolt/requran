@@ -32,6 +32,22 @@ export class RoadGrid {
   }
 }
 
+// How far the drawn road surface stands above the ground at (x, z), for something at height y:
+// roads are draped 10 cm up (roads.js), while collision heights are the bare ground. Bridge
+// decks need nothing. Call useRoadSurface() once, after planHighways.
+export const ROAD_LIFT = 0.1;
+let surfaceOf = null;
+export function useRoadSurface(world, terrain) { surfaceOf = { roads: groundRoads(world), paths: new RoadGrid(world.paths.filter((p) => !p.b && !p.u)), terrain }; }
+export function roadLift(x, z, y) {
+  return surfaceOf && y - surfaceOf.terrain.heightAt(x, z) < 0.4 && surfaceOf.roads.on(x, z, null, 0) ? ROAD_LIFT : 0;
+}
+
+// The same for someone on foot: footpaths are draped 7 cm up
+export function footLift(x, z, y) {
+  if (!surfaceOf || y - surfaceOf.terrain.heightAt(x, z) > 0.4) return 0;
+  return surfaceOf.roads.on(x, z, null, 0) ? ROAD_LIFT : surfaceOf.paths.on(x, z, null, 0) ? 0.07 : 0;
+}
+
 // All drivable roads on the ground (call after planHighways, which marks the viaducts)
 export function groundRoads(world) {
   return (world.groundRoads ??= new RoadGrid(world.roads.filter((r) => !r.elevated && !r.b && !r.u)));

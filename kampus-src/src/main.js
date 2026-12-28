@@ -17,6 +17,8 @@ import { buildRoads } from "./world/roads.js";
 import { buildLamps } from "./world/lamps.js";
 import { buildStreet } from "./world/street.js";
 import { buildParking } from "./world/parking.js";
+import { buildBikes } from "./world/bikes.js";
+import { useRoadSurface } from "./world/roadgrid.js";
 import { buildSkyline } from "./world/skyline.js";
 import { buildBanks } from "./world/banks.js";
 import { buildVegetation } from "./world/vegetation.js";
@@ -150,9 +152,14 @@ async function main() {
     scene.add(street);
     if (DEBUG) console.info("street", street.userData.stats);
   }
+  useRoadSurface(world, terrain);
   const parking = buildParking(world, terrain, col);
   scene.add(parking);
   if (DEBUG) console.info("parking", parking.userData.stats);
+  const bikeRows = buildBikes(world, terrain, col, parking.userData.bikeBays, open);
+  scene.add(bikeRows);
+  for (const s of bikeRows.userData.spots) veg.clearAt(...s);
+  if (DEBUG) console.info("bikes", bikeRows.userData.stats);
   const roadGraph = new Graph(world.roads.filter((r) => !r.elevated && !r.u && !/^(motorway|trunk)/.test(r.k)));
   const inCampus = (x, z) => world.boundary.some((r) => pointInRing(x, z, r));
   const plan = planBusLine(roadGraph, world.pois.filter((p) => p.k === "bus_stop" && inCampus(p.p[0], p.p[1])));
@@ -218,7 +225,7 @@ async function main() {
       flood.push(L);
     }
   const persist = () => TRAILER === null && writeSave({ avatar: player.avatar, stars: [...nur.collected], done: [...missions.done], bonus: save.bonus, mute: sound.muted, cards: [...khowatir.cards], shared: [...khowatir.shared], tut: save.tut, name: save.name });
-  if (DEBUG) window.__game = { veg, carta, khowatir, scene, player, camera, rig, world, terrain, bus, bike, car, missions, nur, busLine, traffic, crowd, dn, col, roadGraph, lamps, sound, get ride() { return ride; } };
+  if (DEBUG) window.__game = { veg, parking, bikeRows, carta, khowatir, scene, player, camera, rig, world, terrain, bus, bike, car, missions, nur, busLine, traffic, crowd, dn, col, roadGraph, lamps, sound, get ride() { return ride; } };
 
   // ---------- HUD helpers ----------
   let toastT = 0;
@@ -504,6 +511,7 @@ async function main() {
       env.follow(focus, camera.position);
       scenery.update(dt);
       parking.userData.update?.(camera.position);
+      bikeRows.userData.update(camera.position);
       veg.update(camera);
       lamps.update(dt, focus, dn.night);
       for (const L of flood) { L.visible = dn.night > 0.03; L.intensity = dn.night * 150; }
@@ -587,6 +595,7 @@ async function main() {
     env.follow(player.pos, camera.position);
     scenery.update(dt);
     parking.userData.update?.(camera.position);
+    bikeRows.userData.update(camera.position);
     veg.update(camera);
     lamps.update(dt, player.pos, dn.night);
     for (const L of flood) { L.visible = dn.night > 0.03; L.intensity = dn.night * 150; }

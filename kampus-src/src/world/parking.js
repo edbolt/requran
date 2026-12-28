@@ -1,17 +1,18 @@
 // Car parks: bay lines and parked cars. Bays go along both sides of every mapped aisle
 // (nose-in where there is room, parallel where there is not); lots without a mapped aisle get
-// rows along their long side. Cars are the traffic's models: instanced per 200 m tile on high,
-// merged into one mesh per tile on low (fewer draw calls); tiles far from the camera are hidden.
+// rows along their long side. Cars are the traffic's models. One instanced mesh per type and
+// detail level (near, far) draws only the cars round the camera; the lists are refilled as it moves.
+// The bays closest to a building in each lot are motorcycle bays.
 import * as THREE from "three/webgpu";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { QUALITY } from "../config.js";
 import { hash, pointInPoly, obb, bbox, pointInRing } from "./geo.js";
 import { RoadGrid, groundRoads } from "./roadgrid.js";
-import { carMaterial, carTypes } from "../game/carmodels.js";
+import { carMaterial, carTypes, carInstances, contactMaterial, contactPlane } from "../game/carmodels.js";
 
 const LOW = QUALITY === "low";
-const SEEN = LOW ? 170 : 320; // metres from the camera to the edge of a tile's cars
-const TILE = 200, MAX_CARS = LOW ? 160 : 520, FULL = 0.62; // share of bays taken
+const SEEN = LOW ? 190 : 340, NEAR = LOW ? 14 : 34; // metres: how far parked cars are drawn, and in detail
+const STEP = 6; // metres the camera moves before the lists are refilled
+const MAX_CARS = LOW ? 160 : 520, FULL = 0.62; // share of bays taken
 const NOSE = { len: 4.7, wid: 2.4 }, SIDE = { len: 2.3, wid: 5.4 }; // depth from the aisle × along it
 // white, silver, grey, black, then a few colours, like the real car parks
 const PAINT = [0xe9e9e6, 0xe9e9e6, 0xb9bdc1, 0xb9bdc1, 0x7d8288, 0x2b2d31, 0x2b2d31, 0x8c1f23, 0x23406f, 0x6b5a4a];
@@ -36,7 +37,7 @@ export function buildParking(world, terrain, col) {
     const k = cellOf(cx, cz);
     if (!taken.has(k)) taken.set(k, []);
     taken.get(k).push(box);
-    bays.push({ ...box, mode });
+    bays.push({ ...box, mode, lot });
     return true;
   };
 
@@ -71,8 +72,18 @@ export function buildParking(world, terrain, col) {
       }
   }
 
+  // motorcycle bays: up to three per lot, those nearest to a building
+  for (const l of new Set(bays.map((b) => b.lot))) {
+    const near = bays.filter((b) => b.lot === l && !b.mode && col.solidAt(b.cx, b.cz, 9));
+    if (near.length < 4) continue;
+    const a = near[Math.floor(hash(near.length * 7) * near.length)];
+    near.sort((p, q) => Math.hypot(p.cx - a.cx, p.cz - a.cz) - Math.hypot(q.cx - a.cx, q.cz - a.cz));
+    for (const b of near.slice(0, near.length > 9 ? 3 : 2)) b.bikes = true;
+  }
+
   const group = new THREE.Group();
   group.name = "parking";
+  group.userData.bikeBays = bays.filter((b) => b.bikes);
   if (!bays.length) { group.userData.stats = { bays: 0, cars: 0 }; return group; }
 
   // bay lines: two sides and, for parallel bays, the kerb side is left open
@@ -95,69 +106,66 @@ export function buildParking(world, terrain, col) {
   group.add(lines);
 
   // parked cars
-  const types = carTypes();
-  for (const t of types) t.geo.attributes.glowc.array.fill(0); // lights off (these geometries are our own)
-  const tiles = new Map(), share = Math.min(FULL, MAX_CARS / bays.length);
-  let cars = 0;
+  const types = carTypes(), share = Math.min(FULL, MAX_CARS / bays.length);
+  const cars = [], c = new THREE.Color(), dust = new THREE.Color(0x8d8272);
+  const m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
   bays.forEach((b, i) => {
-    if (hash(i * 7 + 11) > share) return;
-    const t = [0, 0, 1, 1, 1, 2, 2, 3, 4][Math.floor(hash(i * 13 + 5) * 9)];
+    if (b.bikes || hash(i * 7 + 11) > share) return;
+    const t = [0, 0, 1, 1, 1, 2, 2, 3, 4, 5][Math.floor(hash(i * 13 + 5) * 10)];
     // nose-in (most) or reversed in; parallel bays along the aisle
     let yaw = Math.atan2(b.nx, b.nz) + (b.mode ? Math.PI / 2 : 0) + (hash(i + 77) < 0.35 ? Math.PI : 0);
     yaw += (hash(i + 191) - 0.5) * 0.07;
     const x = b.cx + (hash(i + 5) - 0.5) * 0.2, z = b.cz + (hash(i + 6) - 0.5) * 0.2;
-    const k = Math.floor(x / TILE) + "," + Math.floor(z / TILE) + "," + t;
-    if (!tiles.has(k)) tiles.set(k, []);
-    tiles.get(k).push([x, z, yaw, PAINT[Math.floor(hash(i * 3 + 1) * PAINT.length)]]);
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (const o of [-1.25, 0, 1.25]) col.addCircle({ x: x + fx * o, z: z + fz * o, r: 0.85 });
-    cars++;
-  });
-  const m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), c = new THREE.Color();
-  const merged = new Map(); // low: tile → car geometries
-  const place = (list, set) => list.forEach(([x, z, yaw, hex], i) => {
     // stand on the slope: heights under the axles and the sides
-    const fx = Math.sin(yaw), fz = Math.cos(yaw), h = (a, b) => terrain.heightAt(x + fx * a + fz * b, z + fz * a - fx * b);
+    const h = (a, b) => terrain.heightAt(x + fx * a + fz * b, z + fz * a - fx * b);
     Z.set(fx * 2.6, h(1.3, 0) - h(-1.3, 0), fz * 2.6).normalize();
     X.set(fz * 1.6, h(0, 0.8) - h(0, -0.8), -fx * 1.6).normalize();
     Y.crossVectors(Z, X).normalize();
     X.crossVectors(Y, Z);
-    set(i, m4.makeBasis(X, Y, Z).setPosition(x, (h(1.3, 0) + h(-1.3, 0)) / 2 + 0.03, z), hex);
+    const y = (h(1.3, 0) + h(-1.3, 0)) / 2 + 0.03;
+    c.set(types[t].white ? 0xf2f2ef : PAINT[Math.floor(hash(i * 3 + 1) * PAINT.length)]).lerp(dust, 0.04 + 0.2 * hash(i * 5 + 3) ** 2); // some stood there for weeks
+    cars.push({ x, y, z, t, m: m4.makeBasis(X, Y, Z).setPosition(x, y, z).clone(), rgb: [c.r, c.g, c.b] });
   });
-  const add = (mesh) => {
-    mesh.castShadow = !LOW;
-    mesh.receiveShadow = true;
-    mesh.name = "parked";
-    group.add(mesh);
+  const mesh = (geo, mat, n, name) => {
+    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
+    m.frustumCulled = false; // the lists already hold only what is near
+    m.count = 0;
+    m.name = name;
+    group.add(m);
+    return m;
   };
-  for (const [k, list] of tiles) {
-    const type = types[+k.split(",")[2]];
-    if (LOW) {
-      const tile = k.slice(0, k.lastIndexOf(","));
-      if (!merged.has(tile)) merged.set(tile, []);
-      place(list, (i, m, hex) => {
-        const g = type.geo.clone().applyMatrix4(m), a = g.attributes.color.array;
-        c.set(type.white ? 0xf2f2ef : hex);
-        for (let v = 0; v < a.length; v += 3) { a[v] *= c.r; a[v + 1] *= c.g; a[v + 2] *= c.b; }
-        merged.get(tile).push(g);
-      });
-      continue;
+  const lists = types.flatMap((t, k) => [t.near, t.far].map((shape) => {
+    const n = cars.filter((o) => o.t === k).length, { geo, carc } = carInstances(shape, Math.max(1, n));
+    const m = mesh(geo, carMaterial(), n, "parked");
+    m.castShadow = !LOW;
+    m.receiveShadow = true;
+    return { m, carc };
+  }));
+  const shade = mesh(contactPlane(1, 1), contactMaterial(), cars.length, "parked-shade");
+  shade.renderOrder = 1;
+  const last = new THREE.Vector3(Infinity, 0, 0), size = new THREE.Vector3();
+  const update = (group.userData.update = (cam) => {
+    if (last.distanceTo(cam) < STEP) return;
+    last.copy(cam);
+    for (const l of [...lists, { m: shade }]) l.m.count = 0;
+    for (const o of cars) {
+      const d = Math.hypot(o.x - cam.x, o.y - cam.y, o.z - cam.z);
+      if (d > SEEN) continue;
+      const { m, carc } = lists[o.t * 2 + (d < NEAR ? 0 : 1)], t = types[o.t];
+      carc.setXYZW(m.count, ...o.rgb, -1);
+      m.setMatrixAt(m.count++, o.m);
+      if (d < 120) shade.setMatrixAt(shade.count++, m4.copy(o.m).scale(size.set(t.wid, 1, t.len)));
     }
-    const mesh = new THREE.InstancedMesh(type.geo, carMaterial(), list.length);
-    place(list, (i, m, hex) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(type.white ? 0xf2f2ef : hex)); });
-    mesh.computeBoundingSphere();
-    add(mesh);
-  }
-  for (const list of merged.values()) {
-    const mesh = new THREE.Mesh(mergeGeometries(list), carMaterial());
-    mesh.geometry.computeBoundingSphere();
-    add(mesh);
-  }
-  const parked = group.children.filter((m) => m.name === "parked");
-  group.userData.update = (cam) => {
-    for (const m of parked) { const b = m.boundingSphere || m.geometry.boundingSphere; m.visible = b.center.distanceTo(cam) < b.radius + SEEN; }
-  };
-  group.userData.stats = { bays: bays.length, cars, meshes: parked.length };
+    for (const { m, carc } of lists) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = carc.needsUpdate = true; }
+    shade.visible = shade.count > 0;
+    shade.instanceMatrix.needsUpdate = true;
+  });
+  update(new THREE.Vector3());
+  last.set(Infinity, 0, 0);
+  group.userData.cars = cars;
+  group.userData.stats = { bays: bays.length, cars: cars.length };
   return group;
 }
 
